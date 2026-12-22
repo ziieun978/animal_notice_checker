@@ -1,4 +1,7 @@
 """공고를 올리기 전에 사진과 글을 점검하는 화면. 실행: streamlit run app.py"""
+import json
+from pathlib import Path
+
 import streamlit as st
 
 from check_notice import check_notice
@@ -17,41 +20,74 @@ TEXT_CHECKS = [
     ("겉모습 특징을 적었어요", "목줄, 흉터, 무늬를 적어 주세요"),
 ]
 
+DEMO = Path("data/demo")  # make_demo_set.py가 만든다
+FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark",
+          "sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
+
+
+def clear_result():
+    # 이전 동물의 결과와 소개글이 남지 않게 지운다
+    for name in ("result", "intro", "intro_status", "checked"):
+        st.session_state.pop(name, None)
+
+
+def fill_form():
+    """고른 시연용 공고를 입력 칸에 넣는다. 고르지 않으면 칸을 비운다."""
+    index = st.session_state["demo"]
+    values = demos[index]["notice"] if index is not None else {}
+    for field in FIELDS:
+        st.session_state[field] = values.get(field) or (None if field == "upKindNm" else "")
+    # 번호가 바뀌면 전에 올린 사진이 비워져서 공고 사진과 섞이지 않는다
+    st.session_state["photo_round"] = st.session_state.get("photo_round", 0) + 1
+    clear_result()
+
+
 st.set_page_config(page_title="유기동물 공고 점검 도우미", page_icon="🐾")
 st.title("유기동물 공고 점검 도우미")
 st.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
 
+# 시연용 공고는 내 PC에만 있으므로, 없으면 고르는 칸을 보여 주지 않는다
+demo_photo = None
+if (DEMO / "notices.json").exists():
+    demos = json.loads((DEMO / "notices.json").read_text(encoding="utf-8"))
+    chosen = st.selectbox(
+        "시연용 공고 불러오기", range(len(demos)), index=None, key="demo",
+        placeholder="고르지 않으면 직접 입력해요", on_change=fill_form,
+        format_func=lambda n: f"{n + 1}. {demos[n]['notice']['upKindNm']}, {demos[n]['notice']['colorCd']}")
+    if chosen is not None:
+        demo_photo = (DEMO / demos[chosen]["photo"]).read_bytes()
+        st.image(demo_photo, width=240, caption="아래에 새 사진을 올리면 그 사진으로 점검해요")
+
 with st.form("notice"):
-    photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"])
+    photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
+                             key=f"photo-{st.session_state.get('photo_round', 0)}")
 
     # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 둔다
-    kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True)
+    kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True, key="upKindNm")
 
     # 두 칸으로 나눈 부분은 휴대폰에서 자동으로 한 줄씩 내려간다
     left, right = st.columns(2)
     # 이름을 공공 API와 똑같이 맞춰서 check_notice()에 그대로 넣는다
     notice = {
         "upKindNm": kind,
-        "colorCd": left.text_input("털색", placeholder="예: 흰색"),
-        "happenPlace": right.text_input("발견 장소"),
-        "weight": left.text_input("몸무게", placeholder="예: 3.5kg"),
-        "age": right.text_input("나이", placeholder="예: 2024년생"),
-        "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함"),
-        "sfeSoci": st.text_input("사회성", placeholder="예: 온순함"),
-        "sfeHealth": st.text_input("건강 상태", placeholder="예: 양호"),
-        "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보"),
-        "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신"),
+        "colorCd": left.text_input("털색", placeholder="예: 흰색", key="colorCd"),
+        "happenPlace": right.text_input("발견 장소", key="happenPlace"),
+        "weight": left.text_input("몸무게", placeholder="예: 3.5kg", key="weight"),
+        "age": right.text_input("나이", placeholder="예: 2024년생", key="age"),
+        "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함", key="specialMark"),
+        "sfeSoci": st.text_input("사회성", placeholder="예: 온순함", key="sfeSoci"),
+        "sfeHealth": st.text_input("건강 상태", placeholder="예: 양호", key="sfeHealth"),
+        "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보", key="healthChk"),
+        "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신", key="vaccinationChk"),
     }
     submitted = st.form_submit_button("점검하기", type="primary", width="stretch")
 
 if submitted:
-    # 이전 동물의 결과와 소개글이 남지 않게 지운다
-    for name in ("result", "intro", "intro_status", "checked"):
-        st.session_state.pop(name, None)
-    if photo is None:
+    clear_result()
+    if photo is None and demo_photo is None:
         st.error("사진을 올려 주세요.")
         st.stop()
-    image = load_image(photo.getvalue())
+    image = load_image(photo.getvalue() if photo else demo_photo)
     # 체크할 때마다 화면이 다시 실행되므로 점검 결과를 저장해 둔다
     st.session_state["result"] = check_notice(image, notice)
     st.session_state["facts"] = notice
