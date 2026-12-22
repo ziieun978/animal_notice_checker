@@ -8,3 +8,5 @@ data/
 *.pth
 runs/
 __pycache__/
+.omc/
+.vscode/
