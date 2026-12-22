@@ -9,8 +9,8 @@ yellowBackgroundColor = "#FFE45C"
 yellowTextColor = "#17352E"
 font = "'IBM Plex Sans KR':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap, sans-serif"
 headingFont = "'Do Hyeon':https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap, sans-serif"
-headingFontSizes = ["1.8rem", "1.6rem", "1.5rem"]
-headingFontWeights = [400, 400, 400]
+headingFontSizes = ["1.8rem", "2.2rem", "1.5rem", "1.3rem"]
+headingFontWeights = [400, 400, 400, 400]
 
 [client]
 toolbarMode = "viewer"
