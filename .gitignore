@@ -1,0 +1,10 @@
+data/response_old.json
+.env
+data/response.json
+data/
+*.jpg
+*.png
+*.pt
+*.pth
+runs/
+__pycache__/
