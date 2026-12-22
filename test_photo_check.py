@@ -124,7 +124,7 @@ def test_problem_order_and_texts(boxes):
     assert codes(result) == ["small", "cropped", "dark", "blurry"]
     assert [problem["advice"] for problem in result["problems"]] == [
         "한 걸음 가까이에서 찍어 주세요",
-        "몸 전체가 나오게 찍어 주세요",
+        "잘린 곳이 있는지 확인하고, 있으면 몸 전체가 나오게 다시 찍어 주세요",
         "밝은 곳에서 찍어 주세요",
         "움직임이 멈췄을 때 다시 찍어 주세요",
     ]
