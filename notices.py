@@ -30,16 +30,17 @@ def clean_address(text):
     return " ".join(re.sub(r"\(.*?\)", "", PHONE.sub("", text or "")).split())
 
 
-def get_page(page, begin, end):
+def get_page(page, begin, end, only_open=True):
     params = {
         "serviceKey": unquote(os.environ["ANIMAL_API_KEY"]),
-        "state": "notice",
         "bgnde": begin.strftime("%Y%m%d"),
         "endde": end.strftime("%Y%m%d"),
         "numOfRows": 1000,
         "pageNo": page,
         "_type": "json",
     }
+    if only_open:
+        params["state"] = "notice"
     try:
         r = requests.get(os.environ["URL"], params=params, timeout=30)
     except requests.RequestException as e:
@@ -52,22 +53,29 @@ def get_page(page, begin, end):
     return r.json()["response"]["body"]
 
 
-def fetch_notices(days=14):
-    """최근 days일 동안 구조되어 공고 중인 개와 고양이를 모두 받는다."""
-    load_dotenv()
-    if not os.getenv("ANIMAL_API_KEY") or not os.getenv("URL"):
-        raise NoticeError("ANIMAL_API_KEY나 URL을 찾지 못함")
-    end = date.today()
-    begin = end - timedelta(days=days)
-
+def get_all(begin, end, only_open=True):
+    """기간 안의 공고를 모든 쪽에서 받는다."""
     rows, page = [], 1
     while True:
-        body = get_page(page, begin, end)
+        body = get_page(page, begin, end, only_open)
         items = body["items"]["item"] if body["items"] else []
         rows += items
         if not items or len(rows) >= int(body["totalCount"]):
-            break
+            return rows
         page += 1
+
+
+def load_keys():
+    load_dotenv()
+    if not os.getenv("ANIMAL_API_KEY") or not os.getenv("URL"):
+        raise NoticeError("ANIMAL_API_KEY나 URL을 찾지 못함")
+
+
+def fetch_notices(days=14):
+    """최근 days일 동안 구조되어 공고 중인 개와 고양이를 모두 받는다."""
+    load_keys()
+    end = date.today()
+    rows = get_all(end - timedelta(days=days), end)
 
     # 받는 동안 새 공고가 올라오면 같은 공고가 두 쪽에 나올 수 있어서 번호로 하나만 남긴다
     unique = {row["desertionNo"]: row for row in rows if row["upKindNm"] in ("개", "고양이")}
