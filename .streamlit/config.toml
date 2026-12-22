@@ -1,0 +1,16 @@
+# 종이 공고문에 형광펜으로 고칠 곳을 표시한 느낌
+[theme]
+base = "light"
+primaryColor = "#0F6B57"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EAF1EE"
+textColor = "#17352E"
+yellowBackgroundColor = "#FFE45C"
+yellowTextColor = "#17352E"
+font = "'IBM Plex Sans KR':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap, sans-serif"
+headingFont = "'Do Hyeon':https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap, sans-serif"
+headingFontSizes = ["1.8rem", "1.6rem", "1.5rem"]
+headingFontWeights = [400, 400, 400]
+
+[client]
+toolbarMode = "viewer"

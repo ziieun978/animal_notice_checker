@@ -1,0 +1,116 @@
+"""공고를 올리기 전에 사진과 글을 점검하는 화면. 실행: streamlit run app.py"""
+import streamlit as st
+
+from check_notice import check_notice
+from intro import check_facts, write_intro
+from photo_check import load_image
+
+# 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
+PHOTO_CHECKS = [
+    ("얼굴이 잘 보여요", "얼굴이 보이게 찍어 주세요"),
+    ("몸을 가린 것이 없어요", "담요나 창살에 가려지지 않게 찍어 주세요"),
+]
+# Groq가 특징 글을 확인하지 못했을 때만 보여 준다
+TEXT_CHECKS = [
+    ("성격을 적었어요", "사람을 잘 따르는지, 겁이 많은지 적어 주세요"),
+    ("건강 상태를 적었어요", "아픈 곳이나 치료 중인 곳을 적어 주세요"),
+    ("겉모습 특징을 적었어요", "목줄, 흉터, 무늬를 적어 주세요"),
+]
+
+st.set_page_config(page_title="유기동물 공고 점검 도우미", page_icon="🐾")
+st.title("유기동물 공고 점검 도우미")
+st.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
+
+with st.form("notice"):
+    photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"])
+
+    # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 둔다
+    kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True)
+
+    # 두 칸으로 나눈 부분은 휴대폰에서 자동으로 한 줄씩 내려간다
+    left, right = st.columns(2)
+    # 이름을 공공 API와 똑같이 맞춰서 check_notice()에 그대로 넣는다
+    notice = {
+        "upKindNm": kind,
+        "colorCd": left.text_input("털색", placeholder="예: 흰색"),
+        "happenPlace": right.text_input("발견 장소"),
+        "weight": left.text_input("몸무게", placeholder="예: 3.5kg"),
+        "age": right.text_input("나이", placeholder="예: 2024년생"),
+        "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함"),
+        "sfeSoci": st.text_input("사회성", placeholder="예: 온순함"),
+        "sfeHealth": st.text_input("건강 상태", placeholder="예: 양호"),
+        "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보"),
+        "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신"),
+    }
+    submitted = st.form_submit_button("점검하기", type="primary", width="stretch")
+
+if submitted:
+    # 이전 동물의 결과와 소개글이 남지 않게 지운다
+    for name in ("result", "intro", "intro_status", "checked"):
+        st.session_state.pop(name, None)
+    if photo is None:
+        st.error("사진을 올려 주세요.")
+        st.stop()
+    image = load_image(photo.getvalue())
+    # 체크할 때마다 화면이 다시 실행되므로 점검 결과를 저장해 둔다
+    st.session_state["result"] = check_notice(image, notice)
+    st.session_state["facts"] = notice
+    # 번호가 바뀌면 체크가 모두 풀려서 이전 동물의 체크가 남지 않는다
+    st.session_state["round"] = st.session_state.get("round", 0) + 1
+
+if "result" in st.session_state:
+    result = st.session_state["result"]
+    st.subheader(result["message"])
+
+    if result["first"]:
+        st.write("**먼저 고칠 것**")
+    
+    for problem in result["first"]:
+        st.markdown(f":yellow-background[**{problem['label']}**]")
+        st.write(problem["advice"])
+
+    # 확인하지 못한 것은 "문제 없음"과 헷갈리지 않게 따로 보여 준다
+    for name in result["unchecked"]:
+        st.info(name)
+
+    checks = list(PHOTO_CHECKS)
+    if any(name.startswith("글:") for name in result["unchecked"]):
+        checks += TEXT_CHECKS
+    st.write("**직접 확인해 주세요**")
+    for label, advice in checks:
+        if not st.checkbox(label, key=f"{st.session_state['round']}-{label}"):
+            st.caption(advice)
+
+    st.subheader("소개글")
+    saved = st.session_state["facts"]
+    if st.button("소개글 초안 만들기", width="stretch"):
+        with st.spinner("소개글을 쓰고 있어요"):
+            draft = write_intro(saved)
+            st.session_state["intro"] = draft["text"]
+            st.session_state["intro_status"] = draft["status"]
+            st.session_state["checked"] = {"text": draft["text"], **check_facts(saved, draft["text"])}
+
+    if "intro" in st.session_state:
+        if st.session_state["intro_status"] == "fallback":
+            st.info("AI가 쓴 글이 아니라 입력한 내용으로 만든 기본 문구예요.")
+        text = st.text_area("소개글 고치기", key="intro", height=200)
+        if st.button("사실 검사 다시 하기", width="stretch"):
+            with st.spinner("입력한 사실과 비교하고 있어요"):
+                st.session_state["checked"] = {"text": text, **check_facts(saved, text)}
+
+        checked = st.session_state["checked"]
+        if checked["text"] != text:
+            st.info("소개글을 고쳤어요. 사실 검사를 다시 해 주세요.")
+        else:
+            if checked["unsupported"]:
+                st.write("**입력하지 않은 내용**")
+                st.write("사실이 아니면 소개글에서 지워 주세요.")
+            for sentence in checked["unsupported"]:
+                st.markdown(f":yellow-background[{sentence}]")
+            if checked["status"] == "unchecked":
+                st.info("사실 검사를 하지 못함: 입력한 내용과 같은지 직접 확인해 주세요.")
+            elif not checked["unsupported"]:
+                st.success("입력하지 않은 내용을 찾지 못했어요. AI가 놓칠 수 있으니 끝까지 읽어 주세요.")
+
+        st.write("**복사해서 공고에 넣기**")
+        st.code(text, language=None, wrap_lines=True)
