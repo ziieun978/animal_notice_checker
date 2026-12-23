@@ -1,5 +1,6 @@
 data/response_old.json
 .env
+.streamlit/secrets.toml
 data/response.json
 data/
 *.jpg
