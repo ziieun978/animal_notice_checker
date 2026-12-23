@@ -40,4 +40,5 @@ def summarize(photo, text):
 
 
 def check_notice(image, notice):
-    return summarize(check_photo(image), check_text(notice))
+    photo = check_photo(image)
+    return summarize(photo, check_text(notice)) | {"boxes": photo["boxes"]}

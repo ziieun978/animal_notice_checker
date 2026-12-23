@@ -1,0 +1,18 @@
+# 종이 공고문에 형광펜으로 고칠 곳을 표시한 느낌
+[theme]
+base = "light"
+primaryColor = "#0F6B57"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EAF1EE"
+textColor = "#17352E"
+yellowBackgroundColor = "#FFE45C"
+yellowTextColor = "#17352E"
+font = "'IBM Plex Sans KR':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap, sans-serif"
+headingFont = "'Do Hyeon':https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap, sans-serif"
+headingFontSizes = ["1.8rem", "2.2rem", "1.5rem", "1.3rem"]
+headingFontWeights = [400, 400, 400, 400]
+
+[client]
+toolbarMode = "viewer"
+# 예상하지 못한 오류가 나도 폴더 경로와 코드를 화면에 보이지 않는다. 원인은 터미널에 나온다
+showErrorDetails = "none"

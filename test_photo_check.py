@@ -1,3 +1,6 @@
+import struct
+import zlib
+
 import json
 
 import cv2
@@ -54,7 +57,7 @@ def test_good_photo(boxes):
 def test_unchecked(boxes, image, found, reason):
     boxes.extend(found)
     assert check_photo(image) == {
-        "status": "unchecked", "reason": reason, "problems": [], "measures": {},
+        "status": "unchecked", "reason": reason, "problems": [], "measures": {}, "boxes": found,
     }
 
 
@@ -124,7 +127,7 @@ def test_problem_order_and_texts(boxes):
     assert codes(result) == ["small", "cropped", "dark", "blurry"]
     assert [problem["advice"] for problem in result["problems"]] == [
         "한 걸음 가까이에서 찍어 주세요",
-        "몸 전체가 나오게 찍어 주세요",
+        "잘린 곳이 있는지 확인하고, 있으면 몸 전체가 나오게 다시 찍어 주세요",
         "밝은 곳에서 찍어 주세요",
         "움직임이 멈췄을 때 다시 찍어 주세요",
     ]
@@ -147,3 +150,20 @@ def test_load_image_failures(tmp_path):
     assert load_image(broken) is None
     assert load_image(tmp_path / "없는사진.jpg") is None
     assert load_image(b"") is None
+
+
+def test_draw_boxes_keeps_original():
+    image = make_photo()
+    before = image.copy()
+    drawn = photo_check.draw_boxes(image, [GOOD_BOX])
+    assert (image == before).all() and drawn.shape == image.shape
+    assert tuple(drawn[20, 50]) == (255, 228, 92)  # 박스 위쪽 선은 노란색
+
+
+def test_too_large_photo_is_none():
+    # 머리말에만 40000x40000이라고 적은 PNG
+    def chunk(name, body):
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+    size = struct.pack(">IIBBBBB", 40000, 40000, 8, 2, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", zlib.compress(b"0")) + chunk(b"IEND", b"")
+    assert photo_check.load_image(png) is None
