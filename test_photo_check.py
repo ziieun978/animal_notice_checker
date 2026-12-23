@@ -1,3 +1,6 @@
+import struct
+import zlib
+
 import json
 
 import cv2
@@ -155,3 +158,12 @@ def test_draw_boxes_keeps_original():
     drawn = photo_check.draw_boxes(image, [GOOD_BOX])
     assert (image == before).all() and drawn.shape == image.shape
     assert tuple(drawn[20, 50]) == (255, 228, 92)  # 박스 위쪽 선은 노란색
+
+
+def test_too_large_photo_is_none():
+    # 머리말에만 40000x40000이라고 적은 PNG
+    def chunk(name, body):
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+    size = struct.pack(">IIBBBBB", 40000, 40000, 8, 2, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", zlib.compress(b"0")) + chunk(b"IEND", b"")
+    assert photo_check.load_image(png) is None

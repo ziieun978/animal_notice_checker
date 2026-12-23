@@ -14,3 +14,5 @@ headingFontWeights = [400, 400, 400, 400]
 
 [client]
 toolbarMode = "viewer"
+# 예상하지 못한 오류가 나도 폴더 경로와 코드를 화면에 보이지 않는다. 원인은 터미널에 나온다
+showErrorDetails = "none"

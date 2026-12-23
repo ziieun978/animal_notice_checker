@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import cv2
 import requests
@@ -17,6 +18,7 @@ from train_clip import test_view
 MODEL = Path(__file__).resolve().parent / "data/clip/clip_best"
 MAX_SIDE = 640  # 학습 사진과 같은 크기로 줄인다
 CHUNK = 16  # 한 번에 받아 두는 사진 수
+chunk_lock = Lock()
 
 
 @lru_cache(maxsize=1)
@@ -57,10 +59,11 @@ def add_vectors(notices, known, on_progress=lambda done, total: None):
     with ThreadPoolExecutor(8) as pool:
         # 사진을 모두 받아 두면 메모리가 모자랄 수 있어서 조금씩 나눠 받는다
         for start in range(0, len(new), CHUNK):
-            urls = [url for url in new[start:start + CHUNK] if url not in known]
-            for url, photo in zip(urls, pool.map(download, urls)):
-                if photo is not None:  # 실패한 사진은 다음에 다시 받아 본다
-                    known[url] = to_vector(photo)
+            with chunk_lock:  # 여러 명이 동시에 찾아도 같은 사진을 두 번 계산하지 않는다
+                urls = [url for url in new[start:start + CHUNK] if url not in known]
+                for url, photo in zip(urls, pool.map(download, urls)):
+                    if photo is not None:  # 실패한 사진은 다음에 다시 받아 본다
+                        known[url] = to_vector(photo)
             on_progress(min(start + CHUNK, len(new)), len(new))
 
 

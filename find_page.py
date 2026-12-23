@@ -1,6 +1,8 @@
 """공고 중인 동물을 조건, 사진, 지도로 찾는 화면. main.py가 불러온다."""
 import math
 import os
+import re
+import time
 
 import streamlit as st
 
@@ -8,17 +10,28 @@ from kakao_map import show_map
 from location import LocationError, find_locations
 from notices import NoticeError, region_of, short_age
 from photo_check import load_image
-from preload import load_notices, vectors
+from preload import MAX_AGE, data, load_notices, vectors
 
 PER_ROW = 4
 PAGE_SIZE = 12
 SECONDS_PER_PHOTO = 0.17  # 내 PC에서 사진 한 장을 받고 계산하는 데 걸린 시간
+SEX = {"M": "수컷", "F": "암컷"}
 
 
 # 좌표는 파일로 남기지 않고 1시간만 기억한다
 @st.cache_data(ttl=3600, show_spinner="보호소 위치를 찾고 있어요")
 def load_locations(addresses):
     return find_locations(addresses)
+
+
+def plain(text):
+    """공고에 적힌 기호가 링크나 꾸미기로 바뀌지 않고 그대로 보이게 한다."""
+    return re.sub(r"([!-,./:-@\[-`{-~])", r"\\\1", text or "")
+
+
+def rescue_day(day):
+    """20261220 -> 12월 20일"""
+    return f"{int(day[4:6])}월 {int(day[6:8])}일" if re.fullmatch(r"\d{8}", day or "") else "모름"
 
 
 def show_cards(rows, per_row):
@@ -29,10 +42,11 @@ def show_cards(rows, per_row):
                 if row["popfile1"]:
                     # 배포한 https 화면에서도 보이게 사진 주소를 https로 바꾼다
                     st.image(row["popfile1"].replace("http://", "https://", 1), width="stretch")
-                st.markdown(f"**{row['kindNm']}**")
-                st.text(f"{row['colorCd']}, {short_age(row['age'])}\n{row['specialMark']}")
-                st.caption(f"발견 장소: {row['happenPlace']}  \n보호소: {row['careNm']}  \n"
-                           f"주소: {row['careAddr']}  \n공고 번호: {row['noticeNo']}")
+                st.markdown(f"**{plain(row['kindNm'])}**")
+                st.text(f"{SEX.get(row['sexCd'], '성별 모름')}, {row['colorCd']}, {short_age(row['age'])}\n{row['specialMark']}")
+                st.caption(f"구조한 날: {rescue_day(row['happenDt'])}  \n발견 장소: {plain(row['happenPlace'])}  \n"
+                           f"보호소: {plain(row['careNm'])}  \n주소: {plain(row['careAddr'])}  \n"
+                           f"공고 번호: {plain(row['noticeNo'])}")
 
 
 def show_shelter_map(rows, view):
@@ -69,7 +83,8 @@ st.html("""<style>
 [data-testid='stMainBlockContainer'] {padding-top: 4.5rem;}
 </style>""")
 st.title("공고 찾기")
-st.write("최근 14일 동안 구조되어 공고 중인 개와 고양이예요. 지역을 고르거나 사진을 올려 찾아보세요.")
+st.write("최근 14일 동안 구조되어 공고 중인 개와 고양이예요. 지역을 고르거나 사진을 올려 찾아보세요. "
+         "더 일찍 구조됐거나 공고가 끝난 동물은 여기에 나오지 않으니, 보호소에 전화로도 물어봐 주세요.")
 
 try:
     with st.spinner("최신 공고를 받고 있어요"):
@@ -78,6 +93,8 @@ except NoticeError as e:
     print(f"공고 찾기: {e}")
     st.error("지금은 공고를 받을 수 없어요. 잠시 뒤 다시 열어 주세요.")
     st.stop()
+if time.time() - data["time"] > MAX_AGE:
+    st.warning(f"새 공고를 받지 못해서 {int((time.time() - data['time']) / 3600)}시간 전에 받은 목록을 보여 주고 있어요.")
 
 kind_side, region_side, shelter_side = st.columns(3)
 kind = kind_side.radio("동물 종류", ["개", "고양이"], horizontal=True)
@@ -117,17 +134,21 @@ if search:
             lambda done, total: bar.progress(done / total, f"공고 사진을 살펴보고 있어요 ({done}/{total})"))
         bar.empty()
         # 다른 것을 누르거나 메뉴를 옮겨도 남게 결과를 저장해 둔다. 올린 사진은 저장하지 않는다
-        st.session_state["similar"] = {"photo": photo.file_id, "title": f"{place} {kind} 공고에서 찾은 비슷한 후보",
+        st.session_state["similar"] = {"photo": photo.file_id, "title": f"{place} {kind} 공고, 사진이 가까운 순서",
                                        "found": found, "failed": failed}
 
 result = st.session_state.get("similar")
 # 새 사진을 올렸으면 이전 동물의 후보를 보여 주지 않는다
 if result and (photo is None or photo.file_id == result["photo"]):
-    st.subheader(result["title"])
-    st.warning("사진이 비슷할 뿐, 같은 동물이라는 뜻이 아니에요. 여기에 없어도 보호소에 있을 수 있어요. "
-               "아래 목록과 가까운 다른 지역도 찾아보고, 보호소에 직접 확인해 주세요.")
-    with st.container(key="cards-similar"):
-        show_cards(result["found"], per_row=5)
+    st.subheader(plain(result["title"]))
+    if result["found"]:
+        st.warning("닮은 동물이 없어도 사진이 가까운 순서로 5건까지 보여 줘요. 같은 동물이라는 뜻이 아니에요. "
+                   "여기에 없어도 보호소에 있을 수 있으니, 아래 목록과 가까운 다른 지역도 찾아봐 주세요. "
+                   "닮은 동물이 있으면 보호소 전화번호를 검색해 공고 번호를 알려 주세요.")
+        with st.container(key="cards-similar"):
+            show_cards(result["found"], per_row=5)
+    else:
+        st.info("공고 사진을 확인하지 못해 후보를 고르지 못했어요. 잠시 뒤 다시 눌러 주세요.")
     if result["failed"]:
         st.info(f"사진을 확인하지 못한 공고가 {result['failed']}건 있어요. 아래 목록에서 직접 확인해 주세요.")
 
@@ -136,12 +157,13 @@ if st.toggle("보호소 위치를 지도로 보기") and rows:
     if picked:
         rows = [n for n in rows if n["careAddr"] == picked]
         place = ", ".join(sorted({n["careNm"] for n in rows}))
+        st.caption("노란 핀 보호소의 공고만 보고 있어요. 모두 다시 보려면 '보호소 위치를 지도로 보기'를 꺼 주세요.")
     else:
         st.caption("핀을 누르면 아래 목록에 그 보호소의 공고만 나와요.")
 
-st.subheader(f"{place} {kind} 공고 {len(rows)}건")
+st.subheader(plain(f"{place} {kind} 공고 {len(rows)}건"))
 if not rows:
-    st.info(f"최근 14일 동안 구조된 {kind} 공고가 없어요. 가까운 다른 지역도 골라 보세요.")
+    st.info(f"이 조건으로 지금 공고 중인 {kind} 공고가 없어요. 가까운 다른 지역도 골라 보고, 보호소에 전화로도 물어봐 주세요.")
 rows = sorted(rows, key=lambda n: n["happenDt"], reverse=True)
 pages = math.ceil(len(rows) / PAGE_SIZE)
 page = 1

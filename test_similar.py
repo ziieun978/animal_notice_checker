@@ -1,3 +1,6 @@
+import time
+from threading import Thread
+
 import torch
 
 import similar
@@ -20,3 +23,17 @@ def test_most_similar_first_and_failed_photo_is_counted(monkeypatch):
     calls.clear()
     similar.find_similar(torch.tensor([0.9, 0.1]), notices, known)
     assert calls == ["실패"]
+
+
+def test_same_photo_is_computed_once_for_two_searches(monkeypatch):
+    calls = []
+    monkeypatch.setattr(similar, "download", lambda url: time.sleep(0.01) or url)
+    monkeypatch.setattr(similar, "to_vector", lambda image: calls.append(image) or image)
+    notices = [{"popfile1": str(i)} for i in range(40)]
+    known = {}
+    searches = [Thread(target=similar.add_vectors, args=(notices, known)) for _ in range(2)]
+    for search in searches:
+        search.start()
+    for search in searches:
+        search.join()
+    assert len(calls) == len(known) == 40

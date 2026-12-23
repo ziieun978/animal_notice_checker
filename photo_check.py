@@ -40,7 +40,10 @@ def load_image(source):
         source = path.read_bytes()
     if not source:
         return None
-    return cv2.imdecode(np.frombuffer(source, np.uint8), cv2.IMREAD_COLOR)
+    try:
+        return cv2.imdecode(np.frombuffer(source, np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error:  # 가로세로가 너무 큰 사진은 None 대신 오류가 난다
+        return None
 
 
 @lru_cache(maxsize=1)

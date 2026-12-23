@@ -44,6 +44,8 @@ def fill_form():
 
 st.title("유기동물 공고 점검 도우미")
 st.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
+# 휴대폰에서는 위쪽 메뉴가 접혀서, 동물을 찾는 사람이 다른 화면을 못 볼 수 있다
+st.page_link("find_page.py", label="잃어버린 동물을 찾고 있나요? 여기를 눌러 주세요", icon="🔎")
 
 # PC에서는 입력과 결과가 나란히, 휴대폰에서는 위아래로 나온다
 input_side, result_side = st.columns(2, gap="large")

@@ -79,3 +79,9 @@ def test_phone_removed_from_text(monkeypatch):
 def test_other_phone_formats_removed(monkeypatch, phone):
     use_pages(monkeypatch, {1: FakeResponse([row("1") | {"specialMark": f"순함 {phone}"}], 1)})
     assert notices.fetch_notices()[0]["specialMark"].strip() == "순함"
+
+
+def test_phone_removed_from_shelter_name(monkeypatch):
+    use_pages(monkeypatch, {1: FakeResponse([row("1") | {"careNm": "보호소 010-0000-0000", "colorCd": "흰색 1577-0000"}], 1)})
+    result = notices.fetch_notices()[0]
+    assert result["careNm"].strip() == "보호소" and result["colorCd"].strip() == "흰색"

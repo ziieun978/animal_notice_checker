@@ -111,7 +111,7 @@ def fetch_notices(days=14):
     for row in unique.values():
         notice = {field: row.get(field) for field in FIELDS}
         notice["careAddr"] = clean_address(notice["careAddr"])
-        for field in ("happenPlace", "specialMark"):
+        for field in ("happenPlace", "specialMark", "careNm", "kindNm", "colorCd"):
             notice[field] = PHONE.sub("", notice[field] or "")
         notices.append(notice)
     return notices
