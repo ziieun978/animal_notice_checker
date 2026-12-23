@@ -14,7 +14,7 @@ from preload import MAX_AGE, data, load_notices, vectors
 
 PER_ROW = 4
 PAGE_SIZE = 12
-SECONDS_PER_PHOTO = 0.5  # 내 PC에서 사진 한 장을 받고 계산하는 데 걸린 시간
+SECONDS_PER_PHOTO = 0.5  # 서버 사진 한 장을 받고 계산하는 데 걸린 시간
 SEX = {"M": "수컷", "F": "암컷"}
 
 
@@ -35,7 +35,7 @@ def rescue_day(day):
 
 
 def show_cards(rows, per_row):
-    # 한 줄씩 나눠 그려야 휴대폰에서도 순서대로 나온다
+    # 모바일
     for start in range(0, len(rows), per_row):
         for column, row in zip(st.columns(per_row), rows[start:start + per_row]):
             with column.container(border=True):
