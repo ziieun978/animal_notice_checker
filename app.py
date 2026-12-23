@@ -21,8 +21,11 @@ TEXT_CHECKS = [
 ]
 
 DEMO = Path("data/demo")  # make_demo_set.py가 만든다
-FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark",
-          "sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
+OPTIONAL = ["sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
+FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark", *OPTIONAL]
+# 지어낸 공고. 점검 결과를 볼 수 있게 건강 정보를 일부러 뺐다
+EXAMPLE = {"upKindNm": "개", "colorCd": "갈색&흰색", "happenPlace": "행복공원 입구", "weight": "5.2kg",
+           "age": "2023년생", "specialMark": "빨간 목줄을 하고 있음, 사람을 잘 따름"}
 
 
 def clear_result():
@@ -31,10 +34,8 @@ def clear_result():
         st.session_state.pop(name, None)
 
 
-def fill_form():
-    """고른 시연용 공고를 입력 칸에 넣는다. 고르지 않으면 칸을 비운다."""
-    index = st.session_state["demo"]
-    values = demos[index]["notice"] if index is not None else {}
+def fill_form(values):
+    """공고 내용을 입력 칸에 넣는다. 값이 없는 칸은 비운다."""
     for field in FIELDS:
         st.session_state[field] = values.get(field) or (None if field == "upKindNm" else "")
     # 번호가 바뀌면 전에 올린 사진이 비워져서 공고 사진과 섞이지 않는다
@@ -42,26 +43,36 @@ def fill_form():
     clear_result()
 
 
+def fill_demo():
+    index = st.session_state["demo"]
+    fill_form(demos[index]["notice"] if index is not None else {})
+
+
 st.title("유기동물 공고 점검 도우미")
 st.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
 # 휴대폰에서는 위쪽 메뉴가 접혀서, 동물을 찾는 사람이 다른 화면을 못 볼 수 있다
 st.page_link("find_page.py", label="잃어버린 동물을 찾고 있나요? 여기를 눌러 주세요", icon="🔎")
 
+st.markdown("**1** 사진과 글 넣기 → **2** 고칠 점 보기 → **3** 소개글 받기")
+
 # PC에서는 입력과 결과가 나란히, 휴대폰에서는 위아래로 나온다
 input_side, result_side = st.columns(2, gap="large")
 
 with input_side:
+    st.subheader("1. 사진과 글 넣기")
     # 시연용 공고는 내 PC에만 있으므로, 없으면 고르는 칸을 보여 주지 않는다
     demo_photo = None
     if (DEMO / "notices.json").exists():
         demos = json.loads((DEMO / "notices.json").read_text(encoding="utf-8"))
         chosen = st.selectbox(
             "시연용 공고 불러오기", range(len(demos)), index=None, key="demo",
-            placeholder="고르지 않으면 직접 입력해요", on_change=fill_form,
+            placeholder="고르지 않으면 직접 입력해요", on_change=fill_demo,
             format_func=lambda n: f"{n + 1}. {demos[n]['notice']['upKindNm']}, {demos[n]['notice']['colorCd']}")
         if chosen is not None:
             demo_photo = (DEMO / demos[chosen]["photo"]).read_bytes()
             st.image(demo_photo, width=240, caption="아래에 새 사진을 올리면 그 사진으로 점검해요")
+    else:
+        st.button("예시 글 넣어 보기", on_click=fill_form, args=(EXAMPLE,), help="지어낸 공고예요. 사진은 직접 올려 주세요")
 
     with st.form("notice"):
         photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
@@ -82,15 +93,16 @@ with input_side:
             "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함", key="specialMark"),
         }
 
-        st.write("**더 쓰면 좋아요**")
-        st.caption("성격과 건강은 특징 칸에 적었다면 비워 두어도 돼요.")
-        left, right = st.columns(2)
-        notice |= {
-            "sfeSoci": left.text_input("사회성", placeholder="예: 온순함", key="sfeSoci"),
-            "sfeHealth": right.text_input("건강 상태", placeholder="예: 양호", key="sfeHealth"),
-            "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보", key="healthChk"),
-            "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신", key="vaccinationChk"),
-        }
+        # 이미 적힌 내용이 접힌 채로 점검에 들어가지 않게, 값이 있으면 펼쳐 둔다
+        with st.expander("더 쓰면 좋아요 (선택)", expanded=any(st.session_state.get(f) for f in OPTIONAL)):
+            st.caption("성격과 건강은 특징 칸에 적었다면 비워 두어도 돼요.")
+            left, right = st.columns(2)
+            notice |= {
+                "sfeSoci": left.text_input("사회성", placeholder="예: 온순함", key="sfeSoci"),
+                "sfeHealth": right.text_input("건강 상태", placeholder="예: 양호", key="sfeHealth"),
+                "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보", key="healthChk"),
+                "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신", key="vaccinationChk"),
+            }
         submitted = st.form_submit_button("점검하기", type="primary", width="stretch")
 
 if submitted:
@@ -110,21 +122,12 @@ if submitted:
         st.session_state["round"] = st.session_state.get("round", 0) + 1
 
 with result_side:
+    st.subheader("2. 고칠 점 보기")
     if "result" not in st.session_state:
         st.info("사진과 글을 넣고 점검하기를 누르면 결과가 여기에 나와요.")
     if "result" in st.session_state:
         result = st.session_state["result"]
-        st.header(result["message"])
-
-        if "boxed" in st.session_state:
-            count = len(result["boxes"])
-            if count == 0:
-                caption = "AI가 이 사진에서 개나 고양이를 찾지 못했어요."
-            elif count == 1:
-                caption = "노란 박스가 AI가 찾은 동물이에요. 박스가 맞지 않으면 사진 점검 결과도 틀릴 수 있어요."
-            else:
-                caption = f"AI가 동물을 {count}마리로 봤어요. 사진 점검은 한 마리일 때만 해요."
-            st.image(st.session_state["boxed"], width=320, caption=caption)
+        st.markdown(f"### {result['message']}")
 
         if result["first"]:
             st.write("**먼저 고칠 것**")
@@ -137,6 +140,16 @@ with result_side:
         for name in result["unchecked"]:
             st.info(name)
 
+        if "boxed" in st.session_state:
+            count = len(result["boxes"])
+            if count == 0:
+                caption = "AI가 이 사진에서 개나 고양이를 찾지 못했어요."
+            elif count == 1:
+                caption = "노란 박스가 AI가 찾은 동물이에요. 박스가 맞지 않으면 사진 점검 결과도 틀릴 수 있어요."
+            else:
+                caption = f"AI가 동물을 {count}마리로 봤어요. 사진 점검은 한 마리일 때만 해요."
+            st.image(st.session_state["boxed"], width=320, caption=caption)
+
         checks = list(PHOTO_CHECKS)
         if any(name.startswith("글:") for name in result["unchecked"]):
             checks += TEXT_CHECKS
@@ -145,7 +158,7 @@ with result_side:
             if not st.checkbox(label, key=f"{st.session_state['round']}-{label}"):
                 st.caption(advice)
 
-        st.subheader("소개글")
+        st.subheader("3. 소개글 받기")
         saved = st.session_state["facts"]
         if st.button("소개글 초안 만들기", width="stretch"):
             with st.spinner("소개글을 쓰고 있어요"):
