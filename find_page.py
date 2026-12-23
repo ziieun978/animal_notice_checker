@@ -14,11 +14,11 @@ from preload import MAX_AGE, data, load_notices, vectors
 
 PER_ROW = 4
 PAGE_SIZE = 12
-SECONDS_PER_PHOTO = 0.17  # 내 PC에서 사진 한 장을 받고 계산하는 데 걸린 시간
+SECONDS_PER_PHOTO = 0.5  # 내 PC에서 사진 한 장을 받고 계산하는 데 걸린 시간
 SEX = {"M": "수컷", "F": "암컷"}
 
 
-# 좌표는 파일로 남기지 않고 1시간만 기억한다
+# 좌표는 파일로 남기지 않고 1시간만 기억
 @st.cache_data(ttl=3600, show_spinner="보호소 위치를 찾고 있어요")
 def load_locations(addresses):
     return find_locations(addresses)
@@ -69,7 +69,7 @@ def show_shelter_map(rows, view):
              "lat": locations[address][0], "lon": locations[address][1],
              "size": round(16 + 4 * math.sqrt(len(group)))}
             for address, group in shelters.items() if locations[address]]
-    # 누른 핀을 노란색으로 칠하려고 지도를 그리기 전에 선택을 읽는다
+    # 누른 핀을 노란색으로 칠하려고 지도를 그리기 전에 선택을 읽기
     picked = st.session_state.get("shelter_map", {}).get("address")
     picked = show_map(os.environ["KAKAO_JS_KEY"], pins, picked, view=view, show_count=len(pins) <= 40)
     if len(pins) < len(shelters):
@@ -101,7 +101,7 @@ kind = kind_side.radio("동물 종류", ["개", "고양이"], horizontal=True)
 region = region_side.selectbox(
     "보호소가 있는 지역", ["전국"] + sorted({region_of(n["careAddr"]) for n in notices if n["careAddr"]}))
 rows = [n for n in notices if n["upKindNm"] == kind and region in ("전국", region_of(n["careAddr"]))]
-# 조건이 바뀌면 보호소 선택이 처음으로 돌아가게 key를 바꾼다
+# 조건이 바뀌면 보호소 선택이 처음으로 돌아가게 key를 바꾸기
 shelter = shelter_side.selectbox("보호소", ["전체"] + sorted({n["careNm"] for n in rows}), key=f"shelter-{kind}-{region}")
 if shelter != "전체":
     rows = [n for n in rows if n["careNm"] == shelter]

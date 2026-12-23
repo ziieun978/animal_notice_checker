@@ -1,4 +1,5 @@
-"""올린 사진과 비슷한 공고를 추가 학습한 CLIP으로 찾는다."""
+"""올린 사진과 비슷한 공고를 추가 학습한 CLIP으로 찾기."""
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -16,10 +17,29 @@ from prepare_train import crop_animal
 from train_clip import test_view
 
 MODEL = Path(__file__).resolve().parent / "data/clip/clip_best"
+MODEL_URL = "https://github.com/ziieun978/animal_notice_checker/releases/download/v1.0"
+MODEL_SHA256 = "00aff3ef92248e00b2bd34488a93d18a4b2c916602810ec9fbccc973e0f3185c"
 MAX_SIDE = 640  # 학습 사진과 같은 크기로 줄인다
 CHUNK = 16  # 한 번에 받아 두는 사진 수
 chunk_lock = Lock()
 
+def download_model():
+    """학습한 모델이 없으면 GitHub Release에서 받기."""
+    if MODEL.exists():
+        return
+    # 받다가 끊긴 모델을 쓰지 않게, 다 받아 확인한 뒤에 폴더 이름을 바꾼다
+    part = MODEL.with_name("clip_best_part")
+    part.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "model.safetensors"):
+        with requests.get(f"{MODEL_URL}/{name}", stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(part / name, "wb") as f:
+                for block in r.iter_content(2**20):
+                    f.write(block)
+    with open(part / "model.safetensors", "rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != MODEL_SHA256:
+            raise RuntimeError("받은 모델이 올린 모델과 다름")
+    part.rename(MODEL)
 
 @lru_cache(maxsize=1)
 def get_model():
