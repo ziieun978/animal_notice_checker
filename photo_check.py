@@ -1,7 +1,6 @@
 import math
 from functools import lru_cache
 from pathlib import Path
-
 import cv2
 import numpy as np
 
@@ -15,10 +14,11 @@ MIN_CONFIDENCE = 0.25
 MIN_AREA_RATIO = 0.15
 MAX_EDGE_GAP = 0.01
 
-# 임시값: 기획서에 숫자가 없어서, 기준값용 공고 30건으로 확정해야 한다.
+# 2026-12-23 기준용 30장으로 확정: 흐림 100 -> 80 (멀쩡한 사진을 흐림으로 표시해서)
+# 탐지된 사진에 어두움·흐림 정답이 없어, 잘못 표시하지 않는 값으로만 정했다.
 DARK_ANIMAL = 60  # 평균 밝기 0~255
 DARK_BACKGROUND = 60
-MIN_SHARPNESS = 100  # 라플라시안 분산, 작을수록 흐림
+MIN_SHARPNESS = 80  # 라플라시안 분산, 작을수록 흐림
 
 SHARPNESS_SIZE = (256, 256)
 
@@ -63,8 +63,20 @@ def find_animals(image):
     return result.boxes.xyxy.tolist()
 
 
-def unchecked(reason):
-    return {"status": "unchecked", "reason": reason, "problems": [], "measures": {}}
+def draw_boxes(image, boxes):
+    """찾은 동물에 노란 박스를 그린 RGB 사진을 돌려준다."""
+    drawn = image.copy()
+    thickness = max(2, round(max(image.shape[:2]) / 150))
+    for x1, y1, x2, y2 in boxes:
+        corners = (int(x1), int(y1)), (int(x2), int(y2))
+        # 밝은 사진에서도 보이게 어두운 테두리를 먼저 그린다
+        cv2.rectangle(drawn, *corners, (46, 53, 23), thickness * 2)
+        cv2.rectangle(drawn, *corners, (92, 228, 255), thickness)
+    return cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
+
+
+def unchecked(reason, boxes=()):
+    return {"status": "unchecked", "reason": reason, "problems": [], "measures": {}, "boxes": list(boxes)}
 
 
 def check_photo(image):
@@ -75,7 +87,7 @@ def check_photo(image):
     if len(boxes) == 0:
         return unchecked("no_animal")
     if len(boxes) > 1:
-        return unchecked("multiple")
+        return unchecked("multiple", boxes)
 
     x1, y1, x2, y2 = boxes[0]
     height, width = image.shape[:2]
@@ -123,4 +135,5 @@ def check_photo(image):
             "background": float(background),
             "sharpness": float(sharpness),
         },
+        "boxes": boxes,
     }

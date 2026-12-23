@@ -6,7 +6,7 @@ import streamlit as st
 
 from check_notice import check_notice
 from intro import check_facts, write_intro
-from photo_check import load_image
+from photo_check import draw_boxes, load_image
 
 # 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
 PHOTO_CHECKS = [
@@ -27,7 +27,7 @@ FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark",
 
 def clear_result():
     # 이전 동물의 결과와 소개글이 남지 않게 지운다
-    for name in ("result", "intro", "intro_status", "checked"):
+    for name in ("result", "boxed", "intro", "intro_status", "checked"):
         st.session_state.pop(name, None)
 
 
@@ -99,7 +99,10 @@ if submitted:
         with result_side, st.spinner("사진과 글을 점검하고 있어요"):
             image = load_image(photo.getvalue() if photo else demo_photo)
             # 체크할 때마다 화면이 다시 실행되므로 점검 결과를 저장해 둔다
-            st.session_state["result"] = check_notice(image, notice)
+            result = check_notice(image, notice)
+            st.session_state["result"] = result
+            if image is not None:
+                st.session_state["boxed"] = draw_boxes(image, result["boxes"])
         st.session_state["facts"] = notice
         # 번호가 바뀌면 체크가 모두 풀려서 이전 동물의 체크가 남지 않는다
         st.session_state["round"] = st.session_state.get("round", 0) + 1
@@ -110,6 +113,16 @@ with result_side:
     if "result" in st.session_state:
         result = st.session_state["result"]
         st.header(result["message"])
+
+        if "boxed" in st.session_state:
+            count = len(result["boxes"])
+            if count == 0:
+                caption = "AI가 이 사진에서 개나 고양이를 찾지 못했어요."
+            elif count == 1:
+                caption = "노란 박스가 AI가 찾은 동물이에요. 박스가 맞지 않으면 사진 점검 결과도 틀릴 수 있어요."
+            else:
+                caption = f"AI가 동물을 {count}마리로 봤어요. 사진 점검은 한 마리일 때만 해요."
+            st.image(st.session_state["boxed"], width=320, caption=caption)
 
         if result["first"]:
             st.write("**먼저 고칠 것**")

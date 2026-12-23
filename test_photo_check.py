@@ -54,7 +54,7 @@ def test_good_photo(boxes):
 def test_unchecked(boxes, image, found, reason):
     boxes.extend(found)
     assert check_photo(image) == {
-        "status": "unchecked", "reason": reason, "problems": [], "measures": {},
+        "status": "unchecked", "reason": reason, "problems": [], "measures": {}, "boxes": found,
     }
 
 
@@ -147,3 +147,11 @@ def test_load_image_failures(tmp_path):
     assert load_image(broken) is None
     assert load_image(tmp_path / "없는사진.jpg") is None
     assert load_image(b"") is None
+
+
+def test_draw_boxes_keeps_original():
+    image = make_photo()
+    before = image.copy()
+    drawn = photo_check.draw_boxes(image, [GOOD_BOX])
+    assert (image == before).all() and drawn.shape == image.shape
+    assert tuple(drawn[20, 50]) == (255, 228, 92)  # 박스 위쪽 선은 노란색
