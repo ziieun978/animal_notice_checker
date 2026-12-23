@@ -1,8 +1,8 @@
-"""공고 목록과 공고 사진의 벡터를 뒤에서 미리 준비해, 화면을 연 사람이 기다리지 않게 한다."""
+"""공고 목록과 공고 사진의 벡터를 뒤에서 미리 준비해, 화면을 연 사람이 기다리지 않게 하기."""
 import time
 import traceback
 from threading import Lock, Thread
-
+import requests
 import streamlit as st
 
 from notices import NoticeError, fetch_notices
@@ -51,11 +51,11 @@ def run():
             load = refresh
             import similar  # 불러오는 데 오래 걸려서 화면을 막지 않게 여기서 부른다
 
-            if similar.MODEL.exists():
-                similar.add_vectors(data["notices"], vectors)
-                print(f"미리 준비함: 공고 {len(data['notices'])}건, 사진 {len(vectors)}장", flush=True)
-        except NoticeError as e:
-            print(f"공고를 미리 받지 못함: {e}", flush=True)
+            similar.download_model()
+            similar.add_vectors(data["notices"], vectors)
+            print(f"미리 준비함: 공고 {len(data['notices'])}건, 사진 {len(vectors)}장", flush=True)
+        except (NoticeError, requests.RequestException) as e:
+            print(f"공고나 모델을 미리 받지 못함: {e}", flush=True)
             wait = RETRY
         except Exception:  # 여기서 멈추면 앱을 다시 켤 때까지 새 공고를 준비하지 못한다
             traceback.print_exc()

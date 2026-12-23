@@ -1,15 +1,16 @@
-"""지금 공고 중인 개와 고양이를 공공 API에서 받는다. 확인: python notices.py"""
+"""지금 공고 중인 개와 고양이를 공공 API에서 받기. 확인: python notices.py"""
 import os
 import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 import requests
 from dotenv import load_dotenv
 
 from intro import PHONE
+
 
 # 전화번호와 담당자 이름은 받아도 남기지 않는다
 FIELDS = ["desertionNo", "noticeNo", "upKindNm", "kindNm", "colorCd", "sexCd", "age", "weight", "happenDt",
@@ -27,6 +28,8 @@ NEW_REGION = {
 # 도로명이나 동 이름 뒤의 번지까지만 남긴다
 ADDRESS = re.compile(r"^.*?(?:로|길|동|리|가|읍|면)\s*(?:산\s*)?\d+(?:-\d+)?(?:번?길\s*\d+(?:-\d+)?)?(?=\s|\(|,|$)")
 
+KST = timezone(timedelta(hours=9))
+# 배포한 서버의 시계는 한국 시간이 아님
 
 class NoticeError(Exception):
     """공고를 받지 못했다. 문구에 키나 요청 주소를 넣지 않는다."""
@@ -97,7 +100,8 @@ def load_keys():
 def fetch_notices(days=14):
     """최근 days일 동안 구조되어 공고 중인 개와 고양이를 모두 받는다."""
     load_keys()
-    end = date.today()
+    end = datetime.now(KST).date()
+    
     middle = end - timedelta(days=days // 2)
     # API가 느릴 때가 많아서 기간을 둘로 나눠 동시에 받는다
     with ThreadPoolExecutor(2) as pool:
