@@ -1,0 +1,255 @@
+"""공고를 올리기 전에 사진과 글을 점검하는 화면. main.py가 불러온다. 실행: streamlit run main.py"""
+import json
+from pathlib import Path
+
+import streamlit as st
+
+from check.check_notice import check_notice
+from check.intro import check_facts, write_intro
+from check.photo_check import draw_boxes, load_image
+from check.photo_read import read_photo
+from screens.plain import plain
+
+# 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
+PHOTO_CHECKS = [
+    ("얼굴이 잘 보여요", "얼굴이 보이게 찍어 주세요"),
+    ("몸을 가린 것이 없어요", "담요나 창살에 가려지지 않게 찍어 주세요"),
+]
+# Groq가 특징 글을 확인하지 못했을 때만 보여 준다
+TEXT_CHECKS = [
+    ("성격을 적었어요", "사람을 잘 따르는지, 겁이 많은지 적어 주세요"),
+    ("건강 상태를 적었어요", "아픈 곳이나 치료 중인 곳을 적어 주세요"),
+    ("겉모습 특징을 적었어요", "목줄, 흉터, 무늬를 적어 주세요"),
+]
+
+DEMO = Path("data/demo")  # evaluation/make_demo_set.py가 만든다
+OPTIONAL = ["sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
+FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark", *OPTIONAL]
+# 지어낸 공고. 점검 결과를 볼 수 있게 건강 정보를 일부러 뺐다
+EXAMPLE = {"upKindNm": "개", "colorCd": "갈색&흰색", "happenPlace": "행복공원 입구", "weight": "5.2kg",
+           "age": "2023년생", "specialMark": "빨간 목줄을 하고 있음, 사람을 잘 따름"}
+
+READ_MESSAGES = {
+    "no_animal": "사진에서 동물을 찾지 못해 읽지 않았어요. 털색과 특징을 직접 써 주세요.",
+    "multiple": "동물이 여러 마리로 보여 읽지 않았어요. 털색과 특징을 직접 써 주세요.",
+    "failed": "사진을 읽지 못했어요. 1분 뒤 다시 읽거나, 털색과 특징을 직접 써 주세요.",
+    "open_failed": "사진을 열 수 없어요. 다른 사진을 올려 주세요.",
+}
+
+
+def clear_result():
+    # 이전 동물의 결과와 소개글이 남지 않게 지운다
+    for name in ("result", "boxed", "intro", "intro_status", "checked"):
+        st.session_state.pop(name, None)
+
+
+def fill_form(values):
+    """공고 내용을 입력 칸에 넣는다. 값이 없는 칸은 비운다."""
+    for field in FIELDS:
+        st.session_state[field] = values.get(field) or (None if field == "upKindNm" else "")
+    # 번호가 바뀌면 전에 올린 사진이 비워져서 공고 사진과 섞이지 않는다
+    st.session_state["photo_round"] = st.session_state.get("photo_round", 0) + 1
+    st.session_state["ai"] = {}
+    clear_result()
+
+
+def fill_from_photo(photo):
+    """사진에서 읽은 털색과 특징을 채운다. 직원이 쓰거나 고친 칸은 그대로 둔다."""
+    clear_result()
+    # 읽는 동안 직원이 다른 칸을 쓰면 화면이 처음부터 다시 실행된다. 읽은 답을 바로 담아 두어 또 읽지 않게 한다
+    done = st.session_state.setdefault("reads", {})
+    if photo.file_id not in done:
+        image = load_image(photo.getvalue())
+        done[photo.file_id] = read_photo(image) if image is not None else {"status": "open_failed"}
+    read = done[photo.file_id]
+    before, now = st.session_state.get("ai", {}), {}
+    for field in ("colorCd", "specialMark"):
+        text = st.session_state.get(field) or ""
+        if not text.strip() or text == before.get(field):
+            now[field] = st.session_state[field] = read.get(field, "")
+    st.session_state["ai"] = now
+    st.session_state["read_status"] = read["status"]
+
+
+def read_again():
+    st.session_state["reads"].clear()
+    st.session_state.pop("read_id", None)
+
+
+def ai_note(place, field):
+    text = st.session_state.get("ai", {}).get(field)
+    if text and text == st.session_state[field]:
+        place.caption(":yellow-background[AI가 채움] 맞는지 확인해 주세요")
+
+
+def fill_demo():
+    index = st.session_state["demo"]
+    fill_form(demos[index]["notice"] if index is not None else {})
+
+
+st.title("유기동물 공고 점검 도우미")
+st.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
+# 휴대폰에서는 위쪽 메뉴가 접혀서, 동물을 찾는 사람이 다른 화면을 못 볼 수 있다
+st.page_link("screens/find_page.py", label="잃어버린 동물을 찾고 있나요? 여기를 눌러 주세요", icon="🔎")
+
+st.markdown("**1** 사진과 글 넣기 → **2** 고칠 점 보기 → **3** 소개글 받기")
+
+# PC에서는 입력과 결과가 나란히, 휴대폰에서는 위아래로 나온다
+input_side, result_side = st.columns(2, gap="large")
+
+with input_side:
+    st.subheader("1. 사진과 글 넣기")
+    # 시연용 공고는 내 PC에만 있으므로, 없으면 고르는 칸을 보여 주지 않는다
+    demo_photo = None
+    if (DEMO / "notices.json").exists():
+        demos = json.loads((DEMO / "notices.json").read_text(encoding="utf-8"))
+        chosen = st.selectbox(
+            "시연용 공고 불러오기", range(len(demos)), index=None, key="demo",
+            placeholder="고르지 않으면 직접 입력해요", on_change=fill_demo,
+            format_func=lambda n: f"{n + 1}. {demos[n]['notice']['upKindNm']}, {demos[n]['notice']['colorCd']}")
+        if chosen is not None:
+            demo_photo = (DEMO / demos[chosen]["photo"]).read_bytes()
+            st.image(demo_photo, width=240, caption="아래에 새 사진을 올리면 그 사진으로 점검해요")
+    else:
+        st.button("예시 글 넣어 보기", on_click=fill_form, args=(EXAMPLE,), help="지어낸 공고예요. 사진은 직접 올려 주세요")
+
+    # st.form을 쓰면 직원이 쓰던 글이 점검하기 전까지 전달되지 않아, AI가 빈칸으로 보고 덮어쓴다
+    with st.container(border=True):
+        photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
+                                 key=f"photo-{st.session_state.get('photo_round', 0)}")
+        st.caption("사진을 올리면 동물이 있는 네모 부분을 잘라 AI 서비스(Groq)로 보내 털색과 특징을 채워요. "
+                   "사람이나 연락처가 함께 찍힌 사진은 올리지 마세요.")
+        if photo is not None:
+            if st.session_state.get("read_id") != photo.file_id:
+                with st.spinner("사진에서 털색과 특징을 읽고 있어요"):
+                    fill_from_photo(photo)
+                st.session_state["read_id"] = photo.file_id
+            if st.session_state["read_status"] in READ_MESSAGES:
+                st.info(READ_MESSAGES[st.session_state["read_status"]])
+            elif not all(st.session_state.get(field) for field in ("colorCd", "specialMark")):
+                st.info("사진에서 읽지 못한 칸이 있어요. 빈칸은 직접 써 주세요.")
+            if st.session_state["read_status"] == "failed":
+                st.button("사진 다시 읽기", on_click=read_again)
+
+        # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 둔다
+        kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True, key="upKindNm")
+
+        st.write("**꼭 써 주세요**")
+        left, right = st.columns(2)
+        # 이름을 공공 API와 똑같이 맞춰서 check_notice()에 그대로 넣는다
+        color = left.text_input("털색", placeholder="예: 흰색", key="colorCd")
+        color_note = left.container()
+        notice = {
+            "upKindNm": kind,
+            "colorCd": color,
+            "happenPlace": right.text_input("발견 장소", key="happenPlace"),
+            "weight": left.text_input("몸무게", placeholder="예: 3.5kg", key="weight"),
+            "age": right.text_input("나이", placeholder="예: 2024년생", key="age"),
+            "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함", key="specialMark"),
+        }
+        ai_note(color_note, "colorCd")
+        ai_note(st, "specialMark")
+
+        # 이미 적힌 내용이 접힌 채로 점검에 들어가지 않게, 값이 있으면 펼쳐 둔다
+        with st.expander("더 쓰면 좋아요 (선택)", expanded=any(st.session_state.get(f) for f in OPTIONAL)):
+            st.caption("성격과 건강은 특징 칸에 적었다면 비워 두어도 돼요.")
+            left, right = st.columns(2)
+            notice |= {
+                "sfeSoci": left.text_input("사회성", placeholder="예: 온순함", key="sfeSoci"),
+                "sfeHealth": right.text_input("건강 상태", placeholder="예: 양호", key="sfeHealth"),
+                "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보", key="healthChk"),
+                "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신", key="vaccinationChk"),
+            }
+        submitted = st.button("점검하기", type="primary", width="stretch")
+
+if submitted:
+    clear_result()
+    if photo is None and demo_photo is None:
+        input_side.error("사진을 올려 주세요.")
+    else:
+        with result_side, st.spinner("사진과 글을 점검하고 있어요"):
+            image = load_image(photo.getvalue() if photo else demo_photo)
+            # 체크할 때마다 화면이 다시 실행되므로 점검 결과를 저장해 둔다
+            result = check_notice(image, notice)
+            st.session_state["result"] = result
+            if image is not None:
+                st.session_state["boxed"] = draw_boxes(image, result["boxes"])
+        st.session_state["facts"] = notice
+        # 번호가 바뀌면 체크가 모두 풀려서 이전 동물의 체크가 남지 않는다
+        st.session_state["round"] = st.session_state.get("round", 0) + 1
+
+with result_side:
+    st.subheader("2. 고칠 점 보기")
+    if "result" not in st.session_state:
+        st.info("사진과 글을 넣고 점검하기를 누르면 결과가 여기에 나와요.")
+    if "result" in st.session_state:
+        result = st.session_state["result"]
+        st.markdown(f"### {result['message']}")
+        saved = st.session_state["facts"]
+        if notice != saved:
+            st.info("글을 고쳤어요. 점검하기를 다시 눌러야 결과와 소개글에 반영돼요.")
+
+        if result["first"]:
+            st.write("**먼저 고칠 것**")
+        for number, problem in enumerate(result["first"], 1):
+            with st.container(border=True):
+                st.markdown(f"#### :yellow-background[{number}. {problem['label']}]")
+                st.write(problem["advice"])
+        rest = result["problems"][len(result["first"]):]
+        if rest:
+            st.write("이것도 채워 주세요: " + ", ".join(problem["label"] for problem in rest))
+
+        # 확인하지 못한 것은 "문제 없음"과 헷갈리지 않게 따로 보여 준다
+        for name in result["unchecked"]:
+            st.info(name)
+
+        if "boxed" in st.session_state:
+            count = len(result["boxes"])
+            if count == 0:
+                caption = "AI가 이 사진에서 개나 고양이를 찾지 못했어요."
+            elif count == 1:
+                caption = "노란 박스가 AI가 찾은 동물이에요. 박스가 맞지 않으면 사진 점검 결과도 틀릴 수 있어요."
+            else:
+                caption = f"AI가 동물을 {count}마리로 봤어요. 사진 점검은 한 마리일 때만 해요."
+            st.image(st.session_state["boxed"], width=320, caption=caption)
+
+        checks = list(PHOTO_CHECKS)
+        if any(name.startswith("글:") for name in result["unchecked"]):
+            checks += TEXT_CHECKS
+        st.write("**직접 확인해 주세요**")
+        for label, advice in checks:
+            if not st.checkbox(label, key=f"{st.session_state['round']}-{label}"):
+                st.caption(advice)
+
+        st.subheader("3. 소개글 받기")
+        if st.button("소개글 초안 만들기", width="stretch", disabled=notice != saved):
+            with st.spinner("소개글을 쓰고 있어요"):
+                draft = write_intro(saved)
+                st.session_state["intro"] = draft["text"]
+                st.session_state["intro_status"] = draft["status"]
+                st.session_state["checked"] = {"text": draft["text"], **check_facts(saved, draft["text"])}
+
+        if "intro" in st.session_state:
+            if st.session_state["intro_status"] == "fallback":
+                st.info("AI가 쓴 글이 아니라 입력한 내용으로 만든 기본 문구예요.")
+            text = st.text_area("소개글 고치기", key="intro", height=200)
+            if st.button("사실 검사 다시 하기", width="stretch"):
+                with st.spinner("입력한 사실과 비교하고 있어요"):
+                    st.session_state["checked"] = {"text": text, **check_facts(saved, text)}
+
+            checked = st.session_state["checked"]
+            if checked["text"] != text:
+                st.info("소개글을 고쳤어요. 사실 검사를 다시 해 주세요.")
+            else:
+                if checked["unsupported"]:
+                    st.write("**입력하지 않은 내용**")
+                    st.write("사실이 아니면 소개글에서 지워 주세요.")
+                for sentence in checked["unsupported"]:
+                    st.markdown(f":yellow-background[{plain(sentence)}]")
+                if checked["status"] == "unchecked":
+                    st.info("사실 검사를 하지 못함: 입력한 내용과 같은지 직접 확인해 주세요.")
+                elif not checked["unsupported"]:
+                    st.success("입력하지 않은 내용을 찾지 못했어요. AI가 놓칠 수 있으니 끝까지 읽어 주세요.")
+
+            st.write("**복사해서 공고에 넣기**")
+            st.code(text, language=None, wrap_lines=True)
