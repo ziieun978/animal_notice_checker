@@ -1,9 +1,12 @@
 import cv2
 import numpy as np
 import pytest
+import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 from streamlit.testing.v1 import AppTest
 
+import kakao_map
+import location
 import notices
 import preload
 import similar
@@ -88,3 +91,22 @@ def test_old_list_is_marked(page, monkeypatch):
     monkeypatch.setattr(preload, "fetch_notices", fail)
     page.run()
     assert not page.exception and "3시간 전" in page.warning[0].value
+
+
+def test_region_picked_on_map_changes_filter(page, monkeypatch):
+    seen = []
+
+    def fake_map(key, counts, view, on_region):
+        seen.append(counts)
+        st.session_state["shelter_map"] = {"region": "부산광역시"}
+        st.button("지도의 부산", on_click=on_region)
+
+    monkeypatch.setenv("KAKAO_JS_KEY", "fake")
+    monkeypatch.setattr(kakao_map, "show_regions", fake_map)
+    monkeypatch.setattr(location, "find_locations", lambda addresses: {a: None for a in addresses})
+    monkeypatch.setattr(DeltaGenerator, "file_uploader", lambda self, *args, **kwargs: None)
+    page.run().toggle[0].set_value(True).run()
+    assert seen[-1] == {"부산광역시": 1} and page.selectbox[0].value == "전국"
+
+    next(b for b in page.button if b.label == "지도의 부산").click().run()
+    assert not page.exception and page.selectbox[0].value == "부산광역시"

@@ -3,10 +3,11 @@ import math
 import os
 import re
 import time
+from collections import Counter
 
 import streamlit as st
 
-from kakao_map import show_map
+from kakao_map import show_map, show_regions
 from location import LocationError, find_locations
 from notices import NoticeError, region_of, short_age
 from photo_check import load_image
@@ -49,12 +50,20 @@ def show_cards(rows, per_row):
                            f"공고 번호: {plain(row['noticeNo'])}")
 
 
+def pick_region():
+    # 지도에서 누른 시·도를 위쪽의 지역 칸에 넣는다
+    st.session_state["region"] = st.session_state["shelter_map"]["region"]
+
+
+def show_region_map(rows, view):
+    counts = Counter(region_of(n["careAddr"]) for n in rows if n["careAddr"])
+    show_regions(os.environ["KAKAO_JS_KEY"], counts, view, pick_region)
+    st.caption("숫자는 공고 수이고, 많을수록 색이 진해요. 지역을 누르면 그 지역의 보호소가 나와요.  \n"
+               "경계: 통계청 SGIS(공공누리 제1유형), 가공: [vuski/admdongkor](https://github.com/vuski/admdongkor)(CC BY 4.0)")
+
+
 def show_shelter_map(rows, view):
     """보호소를 지도에 보여 주고, 누른 보호소의 주소를 돌려준다."""
-    if not os.getenv("KAKAO_JS_KEY"):
-        print("공고 찾기: KAKAO_JS_KEY를 찾지 못함")  # 원인은 화면 대신 서버 기록에 남긴다
-        st.error("지금은 지도를 보여 줄 수 없어요. 아래 목록에서 찾아 주세요.")
-        return None
     shelters = {}
     for row in rows:
         shelters.setdefault(row["careAddr"], []).append(row)
@@ -98,8 +107,10 @@ if time.time() - data["time"] > MAX_AGE:
 
 kind_side, region_side, shelter_side = st.columns(3)
 kind = kind_side.radio("동물 종류", ["개", "고양이"], horizontal=True)
-region = region_side.selectbox(
-    "보호소가 있는 지역", ["전국"] + sorted({region_of(n["careAddr"]) for n in notices if n["careAddr"]}))
+regions = ["전국"] + sorted({region_of(n["careAddr"]) for n in notices if n["careAddr"]})
+if st.session_state.get("region") not in regions:  # 새 공고 목록에서 사라진 지역이면 전국으로 돌아간다
+    st.session_state["region"] = "전국"
+region = region_side.selectbox("보호소가 있는 지역", regions, key="region")
 rows = [n for n in notices if n["upKindNm"] == kind and region in ("전국", region_of(n["careAddr"]))]
 # 조건이 바뀌면 보호소 선택이 처음으로 돌아가게 key를 바꾸기
 shelter = shelter_side.selectbox("보호소", ["전체"] + sorted({n["careNm"] for n in rows}), key=f"shelter-{kind}-{region}")
@@ -152,13 +163,20 @@ if result and (photo is None or photo.file_id == result["photo"]):
     if result["failed"]:
         st.info(f"사진을 확인하지 못한 공고가 {result['failed']}건 있어요. 아래 목록에서 직접 확인해 주세요.")
 
-if st.toggle("보호소 위치를 지도로 보기") and rows:
-    picked = show_shelter_map(rows, view=f"{kind}-{region}-{shelter}")
+if st.toggle("지도로 보기") and rows:
+    view, picked = f"{kind}-{region}-{shelter}", None
+    if not os.getenv("KAKAO_JS_KEY"):
+        print("공고 찾기: KAKAO_JS_KEY를 찾지 못함")  # 원인은 화면 대신 서버 기록에 남긴다
+        st.error("지금은 지도를 보여 줄 수 없어요. 아래 목록에서 찾아 주세요.")
+    elif place == "전국":
+        show_region_map(rows, view)
+    else:
+        picked = show_shelter_map(rows, view)
     if picked:
         rows = [n for n in rows if n["careAddr"] == picked]
         place = ", ".join(sorted({n["careNm"] for n in rows}))
-        st.caption("노란 핀 보호소의 공고만 보고 있어요. 모두 다시 보려면 '보호소 위치를 지도로 보기'를 꺼 주세요.")
-    else:
+        st.caption("노란 핀 보호소의 공고만 보고 있어요. 모두 다시 보려면 '지도로 보기'를 꺼 주세요.")
+    elif place != "전국":
         st.caption("핀을 누르면 아래 목록에 그 보호소의 공고만 나와요.")
 
 st.subheader(plain(f"{place} {kind} 공고 {len(rows)}건"))
