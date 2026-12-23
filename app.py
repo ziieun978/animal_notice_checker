@@ -7,6 +7,7 @@ import streamlit as st
 from check_notice import check_notice
 from intro import check_facts, write_intro
 from photo_check import draw_boxes, load_image
+from photo_read import read_photo
 
 # 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
 PHOTO_CHECKS = [
@@ -27,6 +28,13 @@ FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark", 
 EXAMPLE = {"upKindNm": "개", "colorCd": "갈색&흰색", "happenPlace": "행복공원 입구", "weight": "5.2kg",
            "age": "2023년생", "specialMark": "빨간 목줄을 하고 있음, 사람을 잘 따름"}
 
+READ_MESSAGES = {
+    "no_animal": "사진에서 동물을 찾지 못해 읽지 않았어요. 털색과 특징을 직접 써 주세요.",
+    "multiple": "동물이 여러 마리로 보여 읽지 않았어요. 털색과 특징을 직접 써 주세요.",
+    "failed": "사진을 읽지 못했어요. 1분 뒤 다시 읽거나, 털색과 특징을 직접 써 주세요.",
+    "open_failed": "사진을 열 수 없어요. 다른 사진을 올려 주세요.",
+}
+
 
 def clear_result():
     # 이전 동물의 결과와 소개글이 남지 않게 지운다
@@ -40,7 +48,28 @@ def fill_form(values):
         st.session_state[field] = values.get(field) or (None if field == "upKindNm" else "")
     # 번호가 바뀌면 전에 올린 사진이 비워져서 공고 사진과 섞이지 않는다
     st.session_state["photo_round"] = st.session_state.get("photo_round", 0) + 1
+    st.session_state["ai"] = {}
     clear_result()
+
+
+def fill_from_photo(photo):
+    """사진에서 읽은 털색과 특징을 채운다. 직원이 쓰거나 고친 칸은 그대로 둔다."""
+    clear_result()
+    image = load_image(photo.getvalue())
+    read = read_photo(image) if image is not None else {"status": "open_failed"}
+    before, now = st.session_state.get("ai", {}), {}
+    for field in ("colorCd", "specialMark"):
+        text = st.session_state.get(field) or ""
+        if not text.strip() or text == before.get(field):
+            now[field] = st.session_state[field] = read.get(field, "")
+    st.session_state["ai"] = now
+    st.session_state["read_status"] = read["status"]
+
+
+def ai_note(place, field):
+    text = st.session_state.get("ai", {}).get(field)
+    if text and text == st.session_state[field]:
+        place.caption(":yellow-background[AI가 채움] 맞는지 확인해 주세요")
 
 
 def fill_demo():
@@ -74,9 +103,20 @@ with input_side:
     else:
         st.button("예시 글 넣어 보기", on_click=fill_form, args=(EXAMPLE,), help="지어낸 공고예요. 사진은 직접 올려 주세요")
 
-    with st.form("notice"):
+    # st.form을 쓰면 직원이 쓰던 글이 점검하기 전까지 전달되지 않아, AI가 빈칸으로 보고 덮어쓴다
+    with st.container(border=True):
         photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
                                  key=f"photo-{st.session_state.get('photo_round', 0)}")
+        st.caption("사진을 올리면 동물 부분만 AI 서비스(Groq)로 보내 털색과 특징을 채워요.")
+        if photo is not None:
+            if st.session_state.get("read_id") != photo.file_id:
+                with st.spinner("사진에서 털색과 특징을 읽고 있어요"):
+                    fill_from_photo(photo)
+                st.session_state["read_id"] = photo.file_id
+            if st.session_state["read_status"] in READ_MESSAGES:
+                st.info(READ_MESSAGES[st.session_state["read_status"]])
+            if st.session_state["read_status"] == "failed":
+                st.button("사진 다시 읽기", on_click=lambda: st.session_state.pop("read_id"))
 
         # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 둔다
         kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True, key="upKindNm")
@@ -84,14 +124,18 @@ with input_side:
         st.write("**꼭 써 주세요**")
         left, right = st.columns(2)
         # 이름을 공공 API와 똑같이 맞춰서 check_notice()에 그대로 넣는다
+        color = left.text_input("털색", placeholder="예: 흰색", key="colorCd")
+        color_note = left.container()
         notice = {
             "upKindNm": kind,
-            "colorCd": left.text_input("털색", placeholder="예: 흰색", key="colorCd"),
+            "colorCd": color,
             "happenPlace": right.text_input("발견 장소", key="happenPlace"),
             "weight": left.text_input("몸무게", placeholder="예: 3.5kg", key="weight"),
             "age": right.text_input("나이", placeholder="예: 2024년생", key="age"),
             "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함", key="specialMark"),
         }
+        ai_note(color_note, "colorCd")
+        ai_note(st, "specialMark")
 
         # 이미 적힌 내용이 접힌 채로 점검에 들어가지 않게, 값이 있으면 펼쳐 둔다
         with st.expander("더 쓰면 좋아요 (선택)", expanded=any(st.session_state.get(f) for f in OPTIONAL)):
@@ -103,7 +147,7 @@ with input_side:
                 "healthChk": st.text_input("검사한 항목 (결과 말고 항목 이름)", placeholder="예: 사상충, 파보", key="healthChk"),
                 "vaccinationChk": st.text_input("예방접종", placeholder="예: 종합백신", key="vaccinationChk"),
             }
-        submitted = st.form_submit_button("점검하기", type="primary", width="stretch")
+        submitted = st.button("점검하기", type="primary", width="stretch")
 
 if submitted:
     clear_result()
