@@ -8,6 +8,7 @@ from check.check_notice import check_notice
 from check.intro import check_facts, write_intro
 from check.photo_check import draw_boxes, load_image
 from check.photo_read import read_photo
+from screens.plain import plain
 
 # 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
 PHOTO_CHECKS = [
@@ -55,8 +56,12 @@ def fill_form(values):
 def fill_from_photo(photo):
     """사진에서 읽은 털색과 특징을 채운다. 직원이 쓰거나 고친 칸은 그대로 둔다."""
     clear_result()
-    image = load_image(photo.getvalue())
-    read = read_photo(image) if image is not None else {"status": "open_failed"}
+    # 읽는 동안 직원이 다른 칸을 쓰면 화면이 처음부터 다시 실행된다. 읽은 답을 바로 담아 두어 또 읽지 않게 한다
+    done = st.session_state.setdefault("reads", {})
+    if photo.file_id not in done:
+        image = load_image(photo.getvalue())
+        done[photo.file_id] = read_photo(image) if image is not None else {"status": "open_failed"}
+    read = done[photo.file_id]
     before, now = st.session_state.get("ai", {}), {}
     for field in ("colorCd", "specialMark"):
         text = st.session_state.get(field) or ""
@@ -64,6 +69,11 @@ def fill_from_photo(photo):
             now[field] = st.session_state[field] = read.get(field, "")
     st.session_state["ai"] = now
     st.session_state["read_status"] = read["status"]
+
+
+def read_again():
+    st.session_state["reads"].clear()
+    st.session_state.pop("read_id", None)
 
 
 def ai_note(place, field):
@@ -107,7 +117,8 @@ with input_side:
     with st.container(border=True):
         photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
                                  key=f"photo-{st.session_state.get('photo_round', 0)}")
-        st.caption("사진을 올리면 동물 부분만 AI 서비스(Groq)로 보내 털색과 특징을 채워요.")
+        st.caption("사진을 올리면 동물이 있는 네모 부분을 잘라 AI 서비스(Groq)로 보내 털색과 특징을 채워요. "
+                   "사람이나 연락처가 함께 찍힌 사진은 올리지 마세요.")
         if photo is not None:
             if st.session_state.get("read_id") != photo.file_id:
                 with st.spinner("사진에서 털색과 특징을 읽고 있어요"):
@@ -115,8 +126,10 @@ with input_side:
                 st.session_state["read_id"] = photo.file_id
             if st.session_state["read_status"] in READ_MESSAGES:
                 st.info(READ_MESSAGES[st.session_state["read_status"]])
+            elif not all(st.session_state.get(field) for field in ("colorCd", "specialMark")):
+                st.info("사진에서 읽지 못한 칸이 있어요. 빈칸은 직접 써 주세요.")
             if st.session_state["read_status"] == "failed":
-                st.button("사진 다시 읽기", on_click=lambda: st.session_state.pop("read_id"))
+                st.button("사진 다시 읽기", on_click=read_again)
 
         # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 둔다
         kind = st.radio("동물 종류", ["개", "고양이"], index=None, horizontal=True, key="upKindNm")
@@ -172,6 +185,9 @@ with result_side:
     if "result" in st.session_state:
         result = st.session_state["result"]
         st.markdown(f"### {result['message']}")
+        saved = st.session_state["facts"]
+        if notice != saved:
+            st.info("글을 고쳤어요. 점검하기를 다시 눌러야 결과와 소개글에 반영돼요.")
 
         if result["first"]:
             st.write("**먼저 고칠 것**")
@@ -179,6 +195,9 @@ with result_side:
             with st.container(border=True):
                 st.markdown(f"#### :yellow-background[{number}. {problem['label']}]")
                 st.write(problem["advice"])
+        rest = result["problems"][len(result["first"]):]
+        if rest:
+            st.write("이것도 채워 주세요: " + ", ".join(problem["label"] for problem in rest))
 
         # 확인하지 못한 것은 "문제 없음"과 헷갈리지 않게 따로 보여 준다
         for name in result["unchecked"]:
@@ -203,8 +222,7 @@ with result_side:
                 st.caption(advice)
 
         st.subheader("3. 소개글 받기")
-        saved = st.session_state["facts"]
-        if st.button("소개글 초안 만들기", width="stretch"):
+        if st.button("소개글 초안 만들기", width="stretch", disabled=notice != saved):
             with st.spinner("소개글을 쓰고 있어요"):
                 draft = write_intro(saved)
                 st.session_state["intro"] = draft["text"]
@@ -227,7 +245,7 @@ with result_side:
                     st.write("**입력하지 않은 내용**")
                     st.write("사실이 아니면 소개글에서 지워 주세요.")
                 for sentence in checked["unsupported"]:
-                    st.markdown(f":yellow-background[{sentence}]")
+                    st.markdown(f":yellow-background[{plain(sentence)}]")
                 if checked["status"] == "unchecked":
                     st.info("사실 검사를 하지 못함: 입력한 내용과 같은지 직접 확인해 주세요.")
                 elif not checked["unsupported"]:

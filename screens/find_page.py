@@ -12,6 +12,7 @@ from find.location import LocationError, find_locations
 from find.notices import NoticeError, region_of, short_age
 from check.photo_check import load_image
 from find.preload import MAX_AGE, data, load_notices, vectors
+from screens.plain import plain
 
 PER_ROW = 4
 PAGE_SIZE = 12
@@ -23,11 +24,6 @@ SEX = {"M": "수컷", "F": "암컷"}
 @st.cache_data(ttl=3600, show_spinner="보호소 위치를 찾고 있어요")
 def load_locations(addresses):
     return find_locations(addresses)
-
-
-def plain(text):
-    """공고에 적힌 기호가 링크나 꾸미기로 바뀌지 않고 그대로 보이게 한다."""
-    return re.sub(r"([!-,./:-@\[-`{-~])", r"\\\1", text or "")
 
 
 def rescue_day(day):
@@ -50,16 +46,17 @@ def show_cards(rows, per_row):
                            f"공고 번호: {plain(row['noticeNo'])}")
 
 
-def pick_region():
+def pick_region(view):
     # 지도에서 누른 시·도를 위쪽의 지역 칸에 넣는다
-    st.session_state["region"] = st.session_state["shelter_map"]["region"]
+    st.session_state["region"] = st.session_state[f"map-{view}"]["region"]
 
 
 def show_region_map(rows, view):
     counts = Counter(region_of(n["careAddr"]) for n in rows if n["careAddr"])
-    show_regions(os.environ["KAKAO_JS_KEY"], counts, view, pick_region)
+    show_regions(os.environ["KAKAO_JS_KEY"], counts, view, lambda: pick_region(view))
     st.caption("숫자는 공고 수이고, 많을수록 색이 진해요. 지역을 누르면 그 지역의 보호소가 나와요.  \n"
-               "경계: 통계청 SGIS(공공누리 제1유형), 가공: [vuski/admdongkor](https://github.com/vuski/admdongkor)(CC BY 4.0)")
+               "경계: 통계청 SGIS(공공누리 제1유형), 가공: [vuski/admdongkor](https://github.com/vuski/admdongkor)([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko)), "
+               "이 앱에서 경계를 단순하게 줄임")
 
 
 def show_shelter_map(rows, view):
@@ -79,11 +76,17 @@ def show_shelter_map(rows, view):
              "size": round(16 + 4 * math.sqrt(len(group)))}
             for address, group in shelters.items() if locations[address]]
     # 누른 핀을 노란색으로 칠하려고 지도를 그리기 전에 선택을 읽기
-    picked = st.session_state.get("shelter_map", {}).get("address")
+    picked = st.session_state.get(f"map-{view}", {}).get("address")
     picked = show_map(os.environ["KAKAO_JS_KEY"], pins, picked, view=view, show_count=len(pins) <= 40)
     if len(pins) < len(shelters):
         st.caption(f"위치를 찾지 못한 보호소 {len(shelters) - len(pins)}곳은 지도에 없어요. 아래 목록에는 나와요.")
-    return picked if picked in shelters else None
+    back = "전국 지도로 돌아가려면 위쪽 '보호소가 있는 지역'에서 '전국'을 골라 주세요."
+    if picked in shelters:
+        st.caption(f"노란 핀 보호소의 공고만 보고 있어요. 모두 다시 보려면 '지도로 보기'를 꺼 주세요. {back}")
+        return picked
+    if pins:
+        st.caption(f"핀을 누르면 아래 목록에 그 보호소의 공고만 나와요. {back}")
+    return None
 
 
 # 카드 사진의 크기를 똑같이 맞춘다. 사진을 크게 보면 잘리지 않은 원본이 나온다
@@ -175,9 +178,6 @@ if st.toggle("지도로 보기") and rows:
     if picked:
         rows = [n for n in rows if n["careAddr"] == picked]
         place = ", ".join(sorted({n["careNm"] for n in rows}))
-        st.caption("노란 핀 보호소의 공고만 보고 있어요. 모두 다시 보려면 '지도로 보기'를 꺼 주세요.")
-    elif place != "전국":
-        st.caption("핀을 누르면 아래 목록에 그 보호소의 공고만 나와요.")
 
 st.subheader(plain(f"{place} {kind} 공고 {len(rows)}건"))
 if not rows:

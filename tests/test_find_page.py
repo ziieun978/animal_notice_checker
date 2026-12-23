@@ -98,7 +98,7 @@ def test_region_picked_on_map_changes_filter(page, monkeypatch):
 
     def fake_map(key, counts, view, on_region):
         seen.append(counts)
-        st.session_state["shelter_map"] = {"region": "부산광역시"}
+        st.session_state[f"map-{view}"] = {"region": "부산광역시"}
         st.button("지도의 부산", on_click=on_region)
 
     monkeypatch.setenv("KAKAO_JS_KEY", "fake")
@@ -110,3 +110,17 @@ def test_region_picked_on_map_changes_filter(page, monkeypatch):
 
     next(b for b in page.button if b.label == "지도의 부산").click().run()
     assert not page.exception and page.selectbox[0].value == "부산광역시"
+
+
+def test_pin_guide_only_with_pins(page, monkeypatch):
+    monkeypatch.setenv("KAKAO_JS_KEY", "fake")
+    monkeypatch.setattr(kakao_map, "show_map", lambda *args, **kwargs: None)
+    monkeypatch.setattr(DeltaGenerator, "file_uploader", lambda self, *args, **kwargs: None)
+    page.run().toggle[0].set_value(True).run()
+    for place, shown in ((None, False), ((35.1, 129.0), True)):
+        st.cache_data.clear()
+        monkeypatch.setattr(location, "find_locations", lambda addresses: {a: place for a in addresses})
+        page.selectbox[0].set_value("전국").run()
+        page.selectbox[0].set_value("부산광역시").run()
+        assert not page.exception
+        assert any("핀을 누르면" in c.value for c in page.caption) == shown

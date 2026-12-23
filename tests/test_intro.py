@@ -65,12 +65,13 @@ def test_young_age_and_other_color_are_readable():
 @pytest.mark.parametrize("phone", [
     "010-1234-5678", "01012345678", "010 1234 5678", "02)123-4567", "(031) 123-4567",
     "0507-1234-5678", "+82-10-1234-5678", "1577-1234", "123-4567",
+    "010/1234/5678", "010_1234_5678", "010 · 1234 · 5678", "02/123/4567", "031/123/4567",
 ])
 def test_phone_numbers_are_removed(phone):
     assert intro.build_facts({"specialMark": f"순함 {phone}"}) == {"특징": "순함"}
 
 
-@pytest.mark.parametrize("value", ["서구2-999", "26-9922호", "접종 완료(2026/12/15)", "2026-12-15 접종", "강변로 629-3"])
+@pytest.mark.parametrize("value", ["서구2-999", "26-9922호", "접종 완료(2026/12/15)", "2026-12-15 접종", "강변로 629-3", "02/15/2026", "2026/12/15"])
 def test_other_numbers_are_kept(value):
     assert intro.build_facts({"specialMark": value}) == {"특징": value}
 

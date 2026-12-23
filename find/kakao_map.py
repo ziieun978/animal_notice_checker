@@ -51,7 +51,7 @@ export default function ({ data, parentElement, setStateValue, setTriggerValue }
     const maps = window.kakao.maps;
     if (!box.map) {
       box.replaceChildren();
-      box.map = new maps.Map(box, { center: new maps.LatLng(35.9, 127.8), level: 13 });
+      box.map = new maps.Map(box, { center: new maps.LatLng(35.55, 127.8), level: 13 });
       box.map.addControl(new maps.ZoomControl(), maps.ControlPosition.RIGHT);
       box.shapes = [];
     }
@@ -111,7 +111,7 @@ export default function ({ data, parentElement, setStateValue, setTriggerValue }
     // 핀을 누를 때마다 지도가 움직이지 않게, 조건이 바뀌었을 때만 위치를 맞춘다
     if (box.view !== data.view && data.regions.length) {
       box.map.setLevel(13);
-      box.map.setCenter(new maps.LatLng(35.9, 127.8));
+      box.map.setCenter(new maps.LatLng(35.55, 127.8));
     } else if (box.view !== data.view && data.pins.length) {
       const bounds = new maps.LatLngBounds();
       data.pins.forEach((shelter) => bounds.extend(new maps.LatLng(shelter.lat, shelter.lon)));
@@ -133,7 +133,8 @@ def draw(key, view, pins=(), picked=None, show_count=False, regions=(), on_regio
     component = st.components.v2.component(
         "shelter_map", html='<div class="shelter-map"></div>', css=CSS, js=JS, isolate_styles=False)
     return component(
-        key="shelter_map", on_address_change=lambda: None, on_region_change=on_region,
+        # 조건마다 key를 다르게 해서, 다른 지역에 다녀오면 전에 누른 핀이 남지 않게 한다
+        key=f"map-{view}", on_address_change=lambda: None, on_region_change=on_region,
         data={"key": key, "view": view, "pins": list(pins), "picked": picked, "show_count": show_count,
               "regions": list(regions)})
 

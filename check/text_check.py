@@ -5,6 +5,8 @@ import re
 import groq
 from dotenv import load_dotenv
 
+from check.intro import PHONE
+
 MODEL = "openai/gpt-oss-120b"
 TEXT_FIELDS = ["specialMark", "sfeSoci", "sfeHealth"]
 ANSWER_KEYS = ["personality", "health", "feature"]
@@ -52,11 +54,6 @@ RESPONSE_FORMAT = {
         },
     },
 }
-
-PHONE = re.compile(
-    r"(?<!\d)(?:(?:\+?82[\s.)-]*|\(?0)\d{1,3}[\s.)-]*\d{3,4}[\s.-]*\d{4}|1\d{3}[\s.-]\d{4})(?!\d)"
-)
-
 
 def is_blank(value):
     if value is None:

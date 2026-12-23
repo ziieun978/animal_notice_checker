@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 import pytest
 import streamlit as st
+from streamlit.runtime.scriptrunner import RerunData, get_script_run_ctx
 from streamlit.testing.v1 import AppTest
 
 from check import check_notice
@@ -113,3 +114,56 @@ def test_failed_reading_clears_old_ai_text(page, monkeypatch):
     read_as(monkeypatch, "검정", "접힌 귀")
     click(page, "사진 다시 읽기")
     assert values(page) == ("검정", "접힌 귀")
+
+
+def test_typing_while_reading_does_not_read_again(page, monkeypatch):
+    reads = []
+
+    def read(image):
+        reads.append(1)
+        # 읽는 동안 직원이 다른 칸을 쓰면 화면이 다시 실행되는 것을 흉내 낸다
+        get_script_run_ctx().script_requests.request_rerun(RerunData())
+        return {"status": "ok", "colorCd": "갈색", "specialMark": "빨간 목줄"}
+
+    monkeypatch.setattr(photo_read, "read_photo", read)
+    upload(monkeypatch, "1")
+    page.run()
+    assert not page.exception and len(reads) == 1 and values(page) == ("갈색", "빨간 목줄")
+
+
+def test_second_retry_click_does_not_crash(page, monkeypatch):
+    read_as(monkeypatch, "", "", status="failed")
+    upload(monkeypatch, "1")
+    page.run()
+    button = next(b for b in page.button if b.label == "사진 다시 읽기")
+    del page.session_state["read_id"]  # 첫 번째 누름이 이미 지운 상태
+    button.click().run()
+    assert not page.exception
+
+
+def test_changed_text_must_be_checked_again(page, monkeypatch):
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    draft = next(b for b in page.button if b.label == "소개글 초안 만들기")
+    assert not draft.disabled
+    page.text_input(key="happenPlace").set_value("행복공원").run()
+    assert next(b for b in page.button if b.label == "소개글 초안 만들기").disabled
+    assert any("점검하기를 다시" in i.value for i in page.info)
+
+
+def test_empty_reading_is_explained(page, monkeypatch):
+    read_as(monkeypatch, "갈색", "")
+    upload(monkeypatch, "1")
+    page.run()
+    assert any("읽지 못한 칸" in i.value for i in page.info)
+
+
+def test_problems_after_third_are_named(page, monkeypatch):
+    problems = [{"label": f"문제{n}", "advice": "고쳐 주세요"} for n in range(5)]
+    monkeypatch.setattr(check_notice, "check_notice",
+                        lambda image, notice: RESULT | {"first": problems[:3], "problems": problems})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    assert any(m.value == "이것도 채워 주세요: 문제3, 문제4" for m in page.markdown)
