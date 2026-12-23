@@ -1,0 +1,151 @@
+"""공고 중인 동물을 조건, 사진, 지도로 찾는 화면. main.py가 불러온다."""
+import math
+import os
+
+import streamlit as st
+
+from kakao_map import show_map
+from location import LocationError, find_locations
+from notices import NoticeError, region_of, short_age
+from photo_check import load_image
+from preload import load_notices, vectors
+
+PER_ROW = 4
+PAGE_SIZE = 12
+SECONDS_PER_PHOTO = 0.17  # 내 PC에서 사진 한 장을 받고 계산하는 데 걸린 시간
+
+
+# 좌표는 파일로 남기지 않고 1시간만 기억한다
+@st.cache_data(ttl=3600, show_spinner="보호소 위치를 찾고 있어요")
+def load_locations(addresses):
+    return find_locations(addresses)
+
+
+def show_cards(rows, per_row):
+    # 한 줄씩 나눠 그려야 휴대폰에서도 순서대로 나온다
+    for start in range(0, len(rows), per_row):
+        for column, row in zip(st.columns(per_row), rows[start:start + per_row]):
+            with column.container(border=True):
+                if row["popfile1"]:
+                    # 배포한 https 화면에서도 보이게 사진 주소를 https로 바꾼다
+                    st.image(row["popfile1"].replace("http://", "https://", 1), width="stretch")
+                st.markdown(f"**{row['kindNm']}**")
+                st.text(f"{row['colorCd']}, {short_age(row['age'])}\n{row['specialMark']}")
+                st.caption(f"발견 장소: {row['happenPlace']}  \n보호소: {row['careNm']}  \n"
+                           f"주소: {row['careAddr']}  \n공고 번호: {row['noticeNo']}")
+
+
+def show_shelter_map(rows, view):
+    """보호소를 지도에 보여 주고, 누른 보호소의 주소를 돌려준다."""
+    if not os.getenv("KAKAO_JS_KEY"):
+        print("공고 찾기: KAKAO_JS_KEY를 찾지 못함")  # 원인은 화면 대신 서버 기록에 남긴다
+        st.error("지금은 지도를 보여 줄 수 없어요. 아래 목록에서 찾아 주세요.")
+        return None
+    shelters = {}
+    for row in rows:
+        shelters.setdefault(row["careAddr"], []).append(row)
+    try:
+        locations = load_locations(sorted(shelters))
+    except LocationError as e:
+        print(f"공고 찾기: {e}")
+        st.error("지금은 지도를 보여 줄 수 없어요. 아래 목록에서 찾아 주세요.")
+        return None
+
+    pins = [{"address": address, "name": ", ".join(sorted({n["careNm"] for n in group})), "count": len(group),
+             "lat": locations[address][0], "lon": locations[address][1],
+             "size": round(16 + 4 * math.sqrt(len(group)))}
+            for address, group in shelters.items() if locations[address]]
+    # 누른 핀을 노란색으로 칠하려고 지도를 그리기 전에 선택을 읽는다
+    picked = st.session_state.get("shelter_map", {}).get("address")
+    picked = show_map(os.environ["KAKAO_JS_KEY"], pins, picked, view=view, show_count=len(pins) <= 40)
+    if len(pins) < len(shelters):
+        st.caption(f"위치를 찾지 못한 보호소 {len(shelters) - len(pins)}곳은 지도에 없어요. 아래 목록에는 나와요.")
+    return picked if picked in shelters else None
+
+
+# 카드 사진의 크기를 똑같이 맞춘다. 사진을 크게 보면 잘리지 않은 원본이 나온다
+st.html("""<style>
+[class*='st-key-cards'] img {aspect-ratio: 1; object-fit: cover;}
+[data-testid='stMainBlockContainer'] {padding-top: 4.5rem;}
+</style>""")
+st.title("공고 찾기")
+st.write("최근 14일 동안 구조되어 공고 중인 개와 고양이예요. 지역을 고르거나 사진을 올려 찾아보세요.")
+
+try:
+    with st.spinner("최신 공고를 받고 있어요"):
+        notices = load_notices()
+except NoticeError as e:
+    print(f"공고 찾기: {e}")
+    st.error("지금은 공고를 받을 수 없어요. 잠시 뒤 다시 열어 주세요.")
+    st.stop()
+
+kind_side, region_side, shelter_side = st.columns(3)
+kind = kind_side.radio("동물 종류", ["개", "고양이"], horizontal=True)
+region = region_side.selectbox(
+    "보호소가 있는 지역", ["전국"] + sorted({region_of(n["careAddr"]) for n in notices if n["careAddr"]}))
+rows = [n for n in notices if n["upKindNm"] == kind and region in ("전국", region_of(n["careAddr"]))]
+# 조건이 바뀌면 보호소 선택이 처음으로 돌아가게 key를 바꾼다
+shelter = shelter_side.selectbox("보호소", ["전체"] + sorted({n["careNm"] for n in rows}), key=f"shelter-{kind}-{region}")
+if shelter != "전체":
+    rows = [n for n in rows if n["careNm"] == shelter]
+place = region if shelter == "전체" else shelter
+
+with st.container(border=True):
+    photo_side, button_side = st.columns(2, gap="large")
+    photo = photo_side.file_uploader("찾는 동물의 사진이 있으면 올려 주세요 (선택)", type=["jpg", "jpeg", "png"])
+    image = load_image(photo.getvalue()) if photo else None
+    if image is not None:
+        button_side.image(photo, width=160)
+        left = sum(bool(n["popfile1"]) and n["popfile1"] not in vectors for n in rows)
+        if left:
+            button_side.caption(f"처음 보는 사진이 {left}장 있어서 {math.ceil(left * SECONDS_PER_PHOTO / 10) * 10}초쯤 "
+                                "걸려요. 지역을 고르면 빨라져요. 찾는 동안 다른 곳을 누르면 멈춰요.")
+    elif photo:
+        photo_side.error("사진을 열 수 없어요. 다른 사진을 올려 주세요.")
+    search = button_side.button("비슷한 후보 찾기", type="primary", width="stretch", disabled=image is None or not rows)
+
+if search:
+    with st.spinner("찾을 준비를 하고 있어요"):
+        import similar  # 불러오는 데 오래 걸려서 찾을 때만 부른다
+    if not similar.MODEL.exists():
+        print("공고 찾기: 학습한 모델을 찾지 못함")
+        st.error("지금은 비슷한 후보를 찾을 수 없어요. 아래 목록에서 직접 찾아 주세요.")
+    else:
+        bar = st.progress(0.0, "공고 사진을 살펴보고 있어요")
+        found, failed = similar.find_similar(
+            image, rows, vectors,
+            lambda done, total: bar.progress(done / total, f"공고 사진을 살펴보고 있어요 ({done}/{total})"))
+        bar.empty()
+        # 다른 것을 누르거나 메뉴를 옮겨도 남게 결과를 저장해 둔다. 올린 사진은 저장하지 않는다
+        st.session_state["similar"] = {"photo": photo.file_id, "title": f"{place} {kind} 공고에서 찾은 비슷한 후보",
+                                       "found": found, "failed": failed}
+
+result = st.session_state.get("similar")
+# 새 사진을 올렸으면 이전 동물의 후보를 보여 주지 않는다
+if result and (photo is None or photo.file_id == result["photo"]):
+    st.subheader(result["title"])
+    st.warning("사진이 비슷할 뿐, 같은 동물이라는 뜻이 아니에요. 여기에 없어도 보호소에 있을 수 있어요. "
+               "아래 목록과 가까운 다른 지역도 찾아보고, 보호소에 직접 확인해 주세요.")
+    with st.container(key="cards-similar"):
+        show_cards(result["found"], per_row=5)
+    if result["failed"]:
+        st.info(f"사진을 확인하지 못한 공고가 {result['failed']}건 있어요. 아래 목록에서 직접 확인해 주세요.")
+
+if st.toggle("보호소 위치를 지도로 보기") and rows:
+    picked = show_shelter_map(rows, view=f"{kind}-{region}-{shelter}")
+    if picked:
+        rows = [n for n in rows if n["careAddr"] == picked]
+        place = ", ".join(sorted({n["careNm"] for n in rows}))
+    else:
+        st.caption("핀을 누르면 아래 목록에 그 보호소의 공고만 나와요.")
+
+st.subheader(f"{place} {kind} 공고 {len(rows)}건")
+if not rows:
+    st.info(f"최근 14일 동안 구조된 {kind} 공고가 없어요. 가까운 다른 지역도 골라 보세요.")
+rows = sorted(rows, key=lambda n: n["happenDt"], reverse=True)
+pages = math.ceil(len(rows) / PAGE_SIZE)
+page = 1
+if pages > 1:
+    page = st.number_input(f"쪽 (전체 {pages}쪽, 최근에 구조된 순서)", 1, pages, key=f"page-{kind}-{region}-{place}")
+with st.container(key="cards-list"):
+    show_cards(rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE], PER_ROW)

@@ -2,18 +2,28 @@
 import os
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from urllib.parse import unquote
 
 import requests
 from dotenv import load_dotenv
 
+from intro import PHONE
+
 # 전화번호와 담당자 이름은 받아도 남기지 않는다
-FIELDS = ["desertionNo", "upKindNm", "kindNm", "colorCd", "sexCd", "age", "weight", "happenDt",
+FIELDS = ["desertionNo", "noticeNo", "upKindNm", "kindNm", "colorCd", "sexCd", "age", "weight", "happenDt",
           "happenPlace", "specialMark", "noticeEdt", "careNm", "careAddr", "popfile1", "popfile2"]
+# 공고마다 옛 이름과 새 이름을 섞어 쓰므로 새 이름으로 맞춘다
+NEW_REGION = {
+    "강원도": "강원특별자치도",
+    "전라북도": "전북특별자치도",
+    "전라남도": "전남광주통합특별시",
+    "광주광역시": "전남광주통합특별시",
+    "충남": "충청남도",
+}
 
 
-PHONE = re.compile(r"0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}")
 # 도로명이나 동 이름 뒤의 번지까지만 남긴다
 ADDRESS = re.compile(r"^.*?(?:로|길|동|리|가|읍|면)\s*(?:산\s*)?\d+(?:-\d+)?(?:번?길\s*\d+(?:-\d+)?)?(?=\s|\(|,|$)")
 
@@ -28,6 +38,19 @@ def clean_address(text):
     if found:
         return " ".join(found.group().split())
     return " ".join(re.sub(r"\(.*?\)", "", PHONE.sub("", text or "")).split())
+
+
+def region_of(address):
+    first = address.split(" ")[0]
+    return NEW_REGION.get(first, first)
+
+
+def short_age(age):
+    """2026(60일미만)(년생) -> 2026년생 (60일 미만)"""
+    year = re.match(r"\d{4}", age or "")
+    if not year:
+        return "나이 모름"
+    return f"{year.group()}년생" + (" (60일 미만)" if "60일미만" in age else "")
 
 
 def get_page(page, begin, end, only_open=True):
@@ -75,7 +98,12 @@ def fetch_notices(days=14):
     """최근 days일 동안 구조되어 공고 중인 개와 고양이를 모두 받는다."""
     load_keys()
     end = date.today()
-    rows = get_all(end - timedelta(days=days), end)
+    middle = end - timedelta(days=days // 2)
+    # API가 느릴 때가 많아서 기간을 둘로 나눠 동시에 받는다
+    with ThreadPoolExecutor(2) as pool:
+        older = pool.submit(get_all, end - timedelta(days=days), middle - timedelta(days=1))
+        newer = pool.submit(get_all, middle, end)
+        rows = older.result() + newer.result()
 
     # 받는 동안 새 공고가 올라오면 같은 공고가 두 쪽에 나올 수 있어서 번호로 하나만 남긴다
     unique = {row["desertionNo"]: row for row in rows if row["upKindNm"] in ("개", "고양이")}

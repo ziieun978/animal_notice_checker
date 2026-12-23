@@ -73,3 +73,9 @@ def test_phone_removed_from_text(monkeypatch):
     use_pages(monkeypatch, {1: FakeResponse([row("1") | {"specialMark": "순함 010-0000-0000", "happenPlace": "역 앞"}], 1)})
     result = notices.fetch_notices()[0]
     assert result["specialMark"].strip() == "순함" and result["happenPlace"] == "역 앞"
+
+
+@pytest.mark.parametrize("phone", ["02)000-0000", "1577-0000", "010)0000-0000", "+82-10-0000-0000"])
+def test_other_phone_formats_removed(monkeypatch, phone):
+    use_pages(monkeypatch, {1: FakeResponse([row("1") | {"specialMark": f"순함 {phone}"}], 1)})
+    assert notices.fetch_notices()[0]["specialMark"].strip() == "순함"

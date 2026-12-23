@@ -77,7 +77,7 @@ export default function ({ data, parentElement, setStateValue }) {
   }, () => {
     const notice = document.createElement("div");
     notice.className = "notice";
-    notice.textContent = "카카오맵을 불러오지 못했어요. JavaScript 키와 등록한 도메인을 확인해 주세요.";
+    notice.textContent = "지도를 불러오지 못했어요. 새로고침해 보고, 계속 안 되면 잠시 뒤 다시 열어 주세요.";
     box.replaceChildren(notice);
   });
 }

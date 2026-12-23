@@ -16,6 +16,7 @@ class FakeResponse:
 def fake_env(monkeypatch):
     monkeypatch.setattr(location, "load_dotenv", lambda: None)
     monkeypatch.setenv("KAKAO_REST_API_KEY", "fake-key")
+    monkeypatch.setattr(location.time, "sleep", lambda seconds: None)
 
 
 def answer(monkeypatch, response):
@@ -48,3 +49,10 @@ def test_no_key(monkeypatch):
 def test_empty_address_does_not_stop_others(monkeypatch):
     answer(monkeypatch, FakeResponse([], status=400))
     assert location.find_locations([""]) == {"": None}
+
+
+def test_one_failure_is_asked_again(monkeypatch):
+    good = FakeResponse([{"address_type": "ROAD_ADDR", "x": "127.1", "y": "36.5"}])
+    responses = [FakeResponse([], status=500), good]
+    monkeypatch.setattr(location.requests, "get", lambda url, params, headers, timeout: responses.pop(0))
+    assert location.find_locations(["주소"]) == {"주소": (36.5, 127.1)}
