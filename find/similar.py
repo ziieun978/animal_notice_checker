@@ -1,4 +1,4 @@
-"""올린 사진과 비슷한 공고를 추가 학습한 CLIP으로 찾기."""
+"""올린 사진과 비슷한 공고를 추가 학습한 DINOv2로 찾기."""
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -10,15 +10,15 @@ import requests
 import torch
 import torch.nn.functional as F
 from PIL import Image
-from transformers import CLIPVisionModelWithProjection
+from transformers import Dinov2Model
 
 from check.photo_check import load_image
 from training.prepare_train import crop_animal
-from training.train_clip import test_view
+from training.train_clip import test_view, to_dinov2
 
-MODEL = Path(__file__).resolve().parent.parent / "data/clip/clip_best"
-MODEL_URL = "https://github.com/ziieun978/animal_notice_checker/releases/download/v1.0"
-MODEL_SHA256 = "00aff3ef92248e00b2bd34488a93d18a4b2c916602810ec9fbccc973e0f3185c"
+MODEL = Path(__file__).resolve().parent.parent / "data/clip/dinov2_best"
+MODEL_URL = "https://github.com/ziieun978/animal_notice_checker/releases/download/v2.0"
+MODEL_SHA256 = "b53eef7986af5ea81a4b786462ee3787c567aeecbdd644012746df57d8254a13"
 MAX_SIDE = 640  # 학습 사진과 같은 크기로 줄인다
 CHUNK = 16  # 한 번에 받아 두는 사진 수
 chunk_lock = Lock()
@@ -28,7 +28,7 @@ def download_model():
     if MODEL.exists():
         return
     # 받다가 끊긴 모델을 쓰지 않게, 다 받아 확인한 뒤에 폴더 이름을 바꾼다
-    part = MODEL.with_name("clip_best_part")
+    part = MODEL.with_name("dinov2_best_part")
     part.mkdir(parents=True, exist_ok=True)
     for name in ("config.json", "model.safetensors"):
         with requests.get(f"{MODEL_URL}/{name}", stream=True, timeout=60) as r:
@@ -43,7 +43,7 @@ def download_model():
 
 @lru_cache(maxsize=1)
 def get_model():
-    return CLIPVisionModelWithProjection.from_pretrained(MODEL).eval()
+    return Dinov2Model.from_pretrained(MODEL).eval()
 
 
 def shrink(image):
@@ -69,8 +69,8 @@ def to_vector(image):
     image = shrink(image)
     crop = crop_animal(image)
     crop = image if crop is None else crop
-    pixels = test_view(Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)))
-    return F.normalize(get_model()(pixel_values=pixels[None]).image_embeds[0], dim=0)
+    pixels = to_dinov2(test_view(Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))))
+    return F.normalize(get_model()(pixel_values=pixels[None]).pooler_output[0], dim=0)
 
 
 def add_vectors(notices, known, on_progress=lambda done, total: None):
