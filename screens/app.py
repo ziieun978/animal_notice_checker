@@ -19,6 +19,7 @@ PHOTO_CHECKS = [
 OTHER_CHECKS = [
     ("동물이 크게 나왔어요", "한 걸음 가까이에서 찍어 주세요"),
     ("몸 전체가 나왔어요", "몸이 잘리지 않게 찍어 주세요"),
+    ("사진이 밝고 또렷해요", "밝은 곳에서 흔들리지 않게 찍어 주세요"),
 ]
 # Groq가 특징 글을 확인하지 못했을 때만 보여 주기
 TEXT_CHECKS = [
@@ -62,15 +63,16 @@ def fill_form(values):
 def fill_from_photo(photo):
     """사진에서 읽은 털색과 특징을 채우기. 직원이 쓰거나 고친 칸은 그대로 두기"""
     clear_result()
-    # AI가 고른 이전 동물의 종류가 새 사진에 남지 않게 지우기. 직원이 고친 종류는 그대로 두기
-    if st.session_state.pop("ai_kind", None) == picked_kind():
-        st.session_state["upKindNm"], st.session_state["otherKind"] = None, ""
     # 읽는 동안 직원이 다른 칸을 쓰면 화면이 처음부터 다시 실행됨. 읽은 답을 바로 담아 두어 또 읽지 않게 하기
     done = st.session_state.setdefault("reads", {})
     if photo.file_id not in done:
         image = load_image(photo.getvalue())
         done[photo.file_id] = read_photo(image) if image is not None else {"status": "open_failed"}
     read = done[photo.file_id]
+    # AI가 고른 이전 동물의 종류가 새 사진에 남지 않게 지우기. 직원이 고친 종류는 그대로 두기
+    if st.session_state.get("ai_kind") == picked_kind():
+        st.session_state["upKindNm"], st.session_state["otherKind"] = None, ""
+    st.session_state.pop("ai_kind", None)
     before, now = st.session_state.get("ai", {}), {}
     for field in ("colorCd", "specialMark"):
         text = st.session_state.get(field) or ""
@@ -84,16 +86,25 @@ def picked_kind():
     return st.session_state.get("upKindNm"), st.session_state.get("otherKind") or ""
 
 
+def want_kind(photo):
+    """버튼을 누른 사진과 그때 고른 종류를 적어 두기. 읽는 일은 아래 화면에서 하기"""
+    st.session_state.setdefault("kinds", {}).pop(photo.file_id, None)
+    st.session_state["kind_wanted"] = photo.file_id, picked_kind()
+
+
 def fill_kind(photo):
-    """버튼을 누르면 AI가 읽은 동물 종류를 칸에 넣기"""
-    image = load_image(photo.getvalue())
-    with st.spinner("사진에서 동물 종류를 읽고 있어요"):
-        kind = read_kind(image) if image is not None else None
+    """AI가 읽은 동물 종류를 칸에 넣기"""
+    # 읽는 동안 화면이 다시 실행되어도 답이 사라지지 않게 바로 담아 두기
+    kinds = st.session_state["kinds"]
+    if photo.file_id not in kinds:
+        image = load_image(photo.getvalue())
+        kinds[photo.file_id] = read_kind(image) if image is not None else None
+    kind = kinds[photo.file_id]
     if kind is None:
         st.session_state["kind_message"] = "종류를 읽지 못했어요. 1분 뒤 다시 누르거나 직접 써 주세요."
         return
     if kind in (UNKNOWN, "그 밖의 동물"):
-        st.session_state["kind_message"] = "AI가 종류를 알아보지 못했어요. 직접 써 주세요."
+        st.session_state["kind_message"] = "AI가 종류를 알아보지 못했어요. 정확히 몰라도 '새', '파충류'처럼 아는 만큼 써 주세요."
         return
     clear_result()
     if kind in ("개", "고양이"):
@@ -165,6 +176,12 @@ with input_side:
                 st.button("사진 다시 읽기", on_click=read_again)
 
 
+        # 읽는 동안 직원이 종류를 직접 고치면 AI의 답을 넣지 않기
+        if photo is not None and st.session_state.get("kind_wanted") == (photo.file_id, picked_kind()):
+            with st.spinner("사진에서 동물 종류를 읽고 있어요"):
+                fill_kind(photo)
+        st.session_state.pop("kind_wanted", None)
+
         # 처음부터 골라 두면 고양이 소개글에 "개"라고 적힐 수 있어서 비워 두기
         kind = st.radio("동물 종류", ["개", "고양이", "기타"], index=None, horizontal=True, key="upKindNm")
         kind_note = st.container()
@@ -172,7 +189,7 @@ with input_side:
             left, right = st.columns(2, vertical_alignment="bottom")
             kind = left.text_input("어떤 동물인가요?", placeholder="예: 토끼", key="otherKind").strip()
             if photo is not None:
-                right.button("AI로 채우기", on_click=fill_kind, args=(photo,), width="stretch")
+                right.button("AI로 채우기", on_click=want_kind, args=(photo,), width="stretch")
                 st.caption("종류를 모르면 버튼을 눌러 보세요. 사진 전체를 AI 서비스(Groq)로 보낼 수 있으니, 사람이나 연락처가 찍혔으면 직접 써 주세요.")
             if "kind_message" in st.session_state:
                 st.info(st.session_state.pop("kind_message"))
@@ -231,6 +248,8 @@ with result_side:
         result = st.session_state["result"]
         st.markdown(f"### {result['message']}")
         saved = st.session_state["facts"]
+        if saved["upKindNm"] is None:
+            st.info("동물 종류를 고르지 않았어요. 개, 고양이, 기타 중에서 고르고 점검하기를 다시 눌러 주세요.")
         if notice != saved:
             st.info("글을 고쳤어요. 점검하기를 다시 눌러야 결과와 소개글에 반영돼요.")
 

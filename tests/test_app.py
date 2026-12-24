@@ -221,3 +221,47 @@ def test_other_animal_gets_manual_photo_checks(page, monkeypatch):
     ask_kind(page, monkeypatch, "토끼")
     click(page, "점검하기")
     assert "몸 전체가 나왔어요" in [c.label for c in page.checkbox]
+    assert "사진이 밝고 또렷해요" in [c.label for c in page.checkbox]
+
+
+def busy_reader(page, answer, calls):
+    """읽는 동안 직원이 다른 칸을 써서, 브라우저가 지금 화면의 값을 다시 보내는 것을 흉내 내기"""
+    states = page._tree.get_widget_states()
+
+    def read(image):
+        calls.append(1)
+        context = get_script_run_ctx()
+        context.script_requests.request_rerun(RerunData(widget_states=states, page_script_hash=context.page_script_hash))
+        return answer
+    return read
+
+
+def test_typing_while_reading_new_photo_clears_ai_kind(page, monkeypatch):
+    ask_kind(page, monkeypatch, "토끼")
+    calls = []
+    answer = {"status": "ok", "colorCd": "검정", "specialMark": "접힌 귀"}
+    monkeypatch.setattr(photo_read, "read_photo", busy_reader(page, answer, calls))
+    upload(monkeypatch, "2")
+    page.run()
+    assert not page.exception and len(calls) == 1
+    assert page.radio(key="upKindNm").value is None and values(page) == ("검정", "접힌 귀")
+
+
+def test_typing_while_reading_kind_keeps_answer(page, monkeypatch):
+    upload(monkeypatch, "1")
+    page.run().radio(key="upKindNm").set_value("기타").run()
+    calls = []
+    monkeypatch.setattr(photo_read, "read_kind", busy_reader(page, "토끼", calls))
+    click(page, KIND_BUTTON)
+    assert not page.exception and len(calls) == 1
+    assert page.text_input(key="otherKind").value == "토끼"
+
+
+def test_unpicked_kind_is_explained(page, monkeypatch):
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    assert any("동물 종류를 고르지 않았어요" in i.value for i in page.info)
+    page.radio(key="upKindNm").set_value("개").run()
+    click(page, "점검하기")
+    assert not any("동물 종류를 고르지 않았어요" in i.value for i in page.info)

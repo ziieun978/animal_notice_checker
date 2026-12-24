@@ -168,5 +168,5 @@ def test_phone_mask_keeps_other_numbers(text):
 def test_other_animal_without_kind_is_missing():
     def codes(kind):
         return [m["code"] for m in check_text({"upKindNm": kind})["missing"]]
-    assert codes("")[0] == "kind"
+    assert codes("")[0] == "kind" and codes("미상")[0] == "kind"
     assert "kind" not in codes("토끼") and "kind" not in codes(None)

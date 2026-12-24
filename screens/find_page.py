@@ -155,8 +155,8 @@ if search:
                                        "found": found, "failed": failed}
 
 result = st.session_state.get("similar")
-# 새 사진을 올렸으면 이전 동물의 후보를 보여 주지 않기
-if result and (photo is None or photo.file_id == result["photo"]):
+# 새 사진을 올렸거나 기타를 골랐으면 이전 후보를 보여 주지 않기
+if result and kind != "기타" and (photo is None or photo.file_id == result["photo"]):
     st.subheader(plain(result["title"]))
     if result["found"]:
         st.warning("닮은 동물이 없어도 사진이 가까운 순서로 5건까지 보여 줘요. 같은 동물이라는 뜻이 아니에요. "

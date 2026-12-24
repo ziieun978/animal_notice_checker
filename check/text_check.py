@@ -97,7 +97,8 @@ def check_text(notice):
     status = "ok"
     missing = set()
 
-    if notice.get("upKindNm") == "":  # 기타를 고르고 종류를 쓰지 않음
+    # None은 아직 고르지 않은 것이라 화면에서 따로 알려 주기
+    if notice.get("upKindNm") is not None and is_blank(notice["upKindNm"]):
         missing.add("kind")
     if is_blank(notice.get("colorCd")):
         missing.add("color")

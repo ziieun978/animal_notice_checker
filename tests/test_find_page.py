@@ -50,6 +50,10 @@ def test_result_stays_until_new_photo(page, monkeypatch):
     assert candidates(page)
     page.radio[0].set_value("고양이").run()
     assert not page.exception and candidates(page)
+    page.radio[0].set_value("기타").run()
+    assert not page.exception and not candidates(page)
+    page.radio[0].set_value("개").run()
+    assert candidates(page)
 
     upload(monkeypatch, GOOD, file_id="2")
     page.run()
