@@ -14,14 +14,20 @@ python -m pytest         # 테스트
 
 ## 바꾸지 않는 것
 
-- `check/photo_check.py`의 기준값: 확인용 50장 평가가 끝났다. 결과를 보고 고치면 공정한 평가가 아니다.
+- `check/photo_check.py`의 기준값: 확인용 50장 평가가 끝났다.
+- `check/photo_read.py`의 `KINDS`와 `KIND_PROMPT`: 기타 사진 27장 평가가 끝났다.
+- `check/intro.py`의 `CHECK_PROMPT`와 `evaluation/facts_cases.json`: 사실 검사 평가가 끝났다.
+
+결과를 보고 고치면 공정한 평가가 아니다. 꼭 바꿔야 하면 새 자료로 다시 평가한다.
 
 ## 데이터와 개인정보
 
 - `data/`와 `.env`는 GitHub에 올리지 않는다. 이 저장소는 공개되어 있다.
 - 보호소 전화번호와 담당자 이름은 화면에 보여 주지 않고 Groq에도 보내지 않는다.
+- `data/other/labels.csv`에서 `빼기`로 표시한 사진은 사람이나 연락처가 보일 수 있어서 Groq에 보내지 않는다.
 
 ## 모델과 배포
 
 - 학습한 DINOv2 모델은 GitHub Release `v2.0`에 있다 (`v1.0`은 전에 쓰던 CLIP). 모델을 새로 올리면 `find/similar.py`의 `MODEL_URL`과 `MODEL_SHA256`도 바꾼다.
+- 사진으로 찾기는 개와 고양이만 된다. DINOv2를 다른 동물로는 학습하거나 평가하지 않았다.
 - `main`에 합치면 배포한 앱(Streamlit Community Cloud)도 바뀐다. 발표 당일(2026-12-29)에는 합치지 않는다.
