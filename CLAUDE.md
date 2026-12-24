@@ -23,5 +23,5 @@ python -m pytest         # 테스트
 
 ## 모델과 배포
 
-- 학습한 CLIP 모델은 GitHub Release `v1.0`에 있다. 모델을 새로 올리면 `find/similar.py`의 `MODEL_SHA256`도 바꾼다.
+- 학습한 DINOv2 모델은 GitHub Release `v2.0`에 있다 (`v1.0`은 전에 쓰던 CLIP). 모델을 새로 올리면 `find/similar.py`의 `MODEL_URL`과 `MODEL_SHA256`도 바꾼다.
 - `main`에 합치면 배포한 앱(Streamlit Community Cloud)도 바뀐다. 발표 당일(2026-12-29)에는 합치지 않는다.

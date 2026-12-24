@@ -10,7 +10,7 @@
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white)
 ![YOLO11n](https://img.shields.io/badge/YOLO11n-17352E)
-![CLIP](https://img.shields.io/badge/CLIP_ViT--B%2F32-17352E)
+![DINOv2](https://img.shields.io/badge/DINOv2_base-17352E)
 ![Groq](https://img.shields.io/badge/Groq-17352E)
 ![카카오맵](https://img.shields.io/badge/카카오맵-FFE45C)
 
@@ -63,7 +63,7 @@ flowchart LR
 flowchart LR
     N["구조동물 조회 API"] --> L["최근 14일 공고"]
     L --> M["조건과 지도로 찾기"]
-    L --> V["비슷한 사진 찾기<br>YOLO, CLIP"]
+    L --> V["비슷한 사진 찾기<br>YOLO, DINOv2"]
     Q["찾는 동물 사진"] --> V
     V --> K["가까운 공고<br>최대 5건"]
     classDef default fill:#EAF1EE,stroke:#0F6B57,color:#17352E
@@ -77,7 +77,7 @@ flowchart LR
 | --- | --- |
 | 화면 | Streamlit |
 | 동물 찾기 | YOLO11n (Ultralytics) |
-| 비슷한 사진 찾기 | CLIP ViT-B/32, 공고 사진 1,905쌍으로 추가 학습 |
+| 비슷한 사진 찾기 | DINOv2-base, 공고 사진 1,905쌍으로 추가 학습 |
 | 글 점검, 소개글, 사실 검사 | Groq `openai/gpt-oss-120b` |
 | 사진에서 털색과 특징 읽기 | Groq `qwen/qwen3.8-27b` |
 | 공고 | 국가동물보호정보시스템 구조동물 조회 API |
@@ -94,7 +94,7 @@ animal_notice_checker/
 ├─ screens/       화면: 공고 점검, 공고 찾기
 ├─ check/         공고 점검: 사진·글 점검, 사진에서 털색 읽기, 소개글과 사실 검사
 ├─ find/          공고 찾기: 공고 받기, 비슷한 사진 찾기, 지도, 시·도 경계
-├─ training/      CLIP 추가 학습: 사진 모으기, 자르기, 나누기, 학습
+├─ training/      모델 추가 학습: 사진 모으기, 자르기, 나누기, 학습
 ├─ evaluation/    평가: 정답 붙이기, 사진 점검 평가, 털색 평가, 시연용 공고
 └─ tests/         테스트
 ```
@@ -123,7 +123,7 @@ streamlit run main.py
 | `KAKAO_JS_KEY` | 지도 보여 주기 |
 | `GROQ_API_KEY` | 글 점검, 소개글, 사진 읽기 |
 
-학습한 모델(약 336MB)은 처음 실행할 때 GitHub Release `v1.0`에서 자동으로 받습니다. 테스트는 `python -m pytest`로 실행합니다.
+학습한 모델(약 330MB)은 처음 실행할 때 GitHub Release `v2.0`에서 자동으로 받습니다. 테스트는 `python -m pytest`로 실행합니다.
 
 ## 평가 결과
 
@@ -131,10 +131,10 @@ streamlit run main.py
 
 학습에 쓰지 않은 지역의 공고 256쌍으로 평가했습니다.
 
-| | 추가 학습 전 | 추가 학습 후 |
-| --- | :---: | :---: |
-| 1등으로 찾음 | 70.3% | **92.6%** |
-| 5등 안에 있음 | 84.4% | **98.8%** |
+| | CLIP, 추가 학습 전 | CLIP, 추가 학습 후 | DINOv2, 추가 학습 후 (지금 앱) |
+| --- | :---: | :---: | :---: |
+| 1등으로 찾음 | 70.3% | 92.6% (237쌍) | **97.7% (250쌍)** |
+| 5등 안에 있음 | 84.4% | 98.8% (253쌍) | **100% (256쌍)** |
 
 ### 사진 점검
 
@@ -203,7 +203,8 @@ streamlit run main.py
 | --- | --- |
 | [구조동물 조회 API](https://www.data.go.kr/data/15098931/openapi.do) (농림축산검역본부) | 이용허락범위 제한 없음 |
 | [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) | AGPL-3.0 |
-| [OpenAI CLIP](https://github.com/openai/CLIP) | MIT |
+| [DINOv2](https://github.com/facebookresearch/dinov2) (`dinov2-base`) | Apache-2.0 |
+| [OpenAI CLIP](https://github.com/openai/CLIP) (비교용) | MIT |
 | [Transformers](https://github.com/huggingface/transformers), [Streamlit](https://github.com/streamlit/streamlit), [Groq Python](https://github.com/groq/groq-python) | Apache-2.0 |
 | [IBM Plex](https://github.com/IBM/plex), [Do Hyeon](https://github.com/google/fonts/tree/main/ofl/dohyeon) 글꼴 | OFL-1.1 |
 | 카카오맵 API | 카카오 이용 약관을 따름 |

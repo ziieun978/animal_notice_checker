@@ -1,6 +1,7 @@
-"""같은 동물의 사진 2장이 가까워지게 CLIP을 추가 학습한다.
-서버에서 실행: python train_clip.py (server/train, server/val 폴더 옆에 둔다)"""
+"""같은 동물의 사진 2장이 가까워지게 CLIP이나 DINOv2를 추가 학습한다.
+서버에서 실행: python train_clip.py 또는 python train_clip.py dinov2 (server/train, server/val 폴더 옆에 둔다)"""
 import random
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -8,11 +9,12 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms as T
-from transformers import CLIPVisionModelWithProjection
+from transformers import CLIPVisionModelWithProjection, Dinov2Model
 
 DATA = Path("server")
-BEST = Path("clip_best")
-MODEL = "openai/clip-vit-base-patch32"
+# 이름: (모델 종류, 내려받을 모델). 가장 좋은 모델은 "이름_best" 폴더에 저장한다
+MODELS = {"clip": (CLIPVisionModelWithProjection, "openai/clip-vit-base-patch32"),
+          "dinov2": (Dinov2Model, "facebook/dinov2-base")}
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 EPOCHS = 15
 BATCH = 128  # 한 번에 보는 공고 수. 나머지 127마리가 오답 보기가 된다
@@ -25,6 +27,9 @@ BICUBIC = T.InterpolationMode.BICUBIC
 train_view = T.Compose([T.RandomResizedCrop(224, scale=(0.6, 1), interpolation=BICUBIC),
                         T.RandomHorizontalFlip(), T.ColorJitter(0.3, 0.3, 0.2), *to_tensor])
 test_view = T.Compose([T.Resize((224, 224), interpolation=BICUBIC), *to_tensor])
+# CLIP 기준으로 맞춘 색 값을 DINOv2가 배운 기준(평균 0.485 0.456 0.406, 표준편차 0.229 0.224 0.225)으로 바꾼다
+to_dinov2 = T.Normalize([(0.485 - 0.4815) / 0.2686, (0.456 - 0.4578) / 0.2613, (0.406 - 0.4082) / 0.2758],
+                        [0.229 / 0.2686, 0.224 / 0.2613, 0.225 / 0.2758])
 
 
 def get_ids(folder):
@@ -41,7 +46,10 @@ def load(pool, folder, ids, k, view):
 
 def embed(model, images):
     with torch.autocast(DEVICE, dtype=torch.bfloat16):
-        vectors = model(pixel_values=images).image_embeds
+        if isinstance(model, Dinov2Model):
+            vectors = model(pixel_values=to_dinov2(images)).pooler_output
+        else:
+            vectors = model(pixel_values=images).image_embeds
     return F.normalize(vectors.float(), dim=-1)
 
 
@@ -59,10 +67,13 @@ def evaluate(model, pool, folder):
     return (rank < 1).float().mean().item(), (rank < 5).float().mean().item()
 
 
-def main():
+def main(name):
+    model_class, pretrained = MODELS[name]
     random.seed(42)
     torch.manual_seed(42)
-    model = CLIPVisionModelWithProjection.from_pretrained(MODEL).to(DEVICE)
+    model = model_class.from_pretrained(pretrained).to(DEVICE)
+    if name == "dinov2":
+        model.gradient_checkpointing_enable()  # 조금 느려지는 대신 GPU 메모리를 아낀다. 계산 결과는 같다
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.05)
     ids = get_ids(DATA / "train")
 
@@ -90,7 +101,7 @@ def main():
             mark = ""
             if (top5, top1) > best:
                 best = (top5, top1)
-                model.save_pretrained(BEST)  # 가장 좋은 모델 하나만 남긴다
+                model.save_pretrained(f"{name}_best")  # 가장 좋은 모델 하나만 남긴다
                 mark = " <- 저장"
             print(f"{epoch}/{EPOCHS}: loss {sum(losses) / len(losses):.3f}, "
                   f"1등 {top1:.1%}, 5등 안 {top5:.1%}{mark}", flush=True)
@@ -99,4 +110,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "clip")
