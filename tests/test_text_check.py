@@ -15,7 +15,7 @@ FULL = {
 
 
 class FakeGroq:
-    """진짜 Groq 대신 정해 둔 답을 주고, 보낸 내용을 기록한다."""
+    """진짜 Groq 대신 정해 둔 답을 주고, 보낸 내용을 기록하기"""
 
     def __init__(self):
         self.content = json.dumps({"personality": True, "health": True, "feature": True})
@@ -38,7 +38,7 @@ class FakeGroq:
 @pytest.fixture(autouse=True)
 def fake(monkeypatch):
     fake = FakeGroq()
-    # 테스트가 .env의 진짜 키를 읽지 않게 막는다
+    # 테스트가 .env의 진짜 키를 읽지 않게 막기
     monkeypatch.setattr(text_check, "load_dotenv", lambda: None)
     monkeypatch.setattr(groq, "Groq", lambda **kwargs: fake)
     return fake
@@ -163,3 +163,10 @@ def test_phone_mask(phone):
 @pytest.mark.parametrize("text", ["2026-12-14 구조", "체중 3.5kg", "2023년생 4마리"])
 def test_phone_mask_keeps_other_numbers(text):
     assert text_check.PHONE.sub("X", text) == text
+
+
+def test_other_animal_without_kind_is_missing():
+    def codes(kind):
+        return [m["code"] for m in check_text({"upKindNm": kind})["missing"]]
+    assert codes("")[0] == "kind"
+    assert "kind" not in codes("토끼") and "kind" not in codes(None)

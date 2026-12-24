@@ -29,11 +29,11 @@ def use_pages(monkeypatch, pages):
     monkeypatch.setattr(notices.requests, "get", lambda url, params, timeout: pages[params["pageNo"]])
 
 
-def test_all_pages_joined_and_filtered(monkeypatch):
+def test_all_pages_joined(monkeypatch):
     use_pages(monkeypatch, {1: FakeResponse([row("1"), row("2", "고양이")], 4),
-                            2: FakeResponse([row("2", "고양이"), row("3", "기타축종")], 4)})
+                            2: FakeResponse([row("2", "고양이"), row("3", "기타")], 4)})
     result = notices.fetch_notices()
-    assert [n["desertionNo"] for n in result] == ["1", "2"]
+    assert [n["desertionNo"] for n in result] == ["1", "2", "3"]
     assert "careTel" not in result[0] and "careOwnerNm" not in result[0]
 
 

@@ -27,7 +27,7 @@ params = {
 try:
     r = requests.get(url, params=params, timeout=30)
 except requests.RequestException as e:
-    # 원래 오류 메시지에는 키가 든 주소가 있어서 오류 종류만 보여 준다
+    # 원래 오류 메시지에는 키가 든 주소가 있어서 오류 종류만 보여 주기
     raise SystemExit(f"요청 실패: {type(e).__name__}") from None
 
 found = re.search(r"(?:resultCode|returnReasonCode)\W+(\d+)", r.text)

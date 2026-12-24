@@ -53,8 +53,23 @@ def test_strange_answer_leaves_fields_empty(monkeypatch, content):
 def test_groq_error_leaves_fields_empty(monkeypatch):
     answer(monkeypatch, "{}")
 
-    def fail(crop):
+    def fail(crop, prompt):
         raise groq.GroqError("실패")
 
     monkeypatch.setattr(photo_read, "ask_groq", fail)
     assert photo_read.read_photo(IMAGE)["status"] == "failed"
+
+
+@pytest.mark.parametrize("content, kind", [('{"kind": "토끼"}', "토끼"), ('{"kind": "용"}', "모름"), ("{}", "모름"), ("글", None)])
+def test_read_kind_keeps_only_known_kinds(monkeypatch, content, kind):
+    answer(monkeypatch, content)
+    assert photo_read.read_kind(IMAGE) == kind
+
+
+@pytest.mark.parametrize("boxes, ratio", [([BOX], 1100 / 660), ([], 2), ([BOX, BOX], 2)])
+def test_kind_uses_whole_photo_without_one_animal(monkeypatch, boxes, ratio):
+    crops = []
+    monkeypatch.setattr(photo_read, "find_animals", lambda image: boxes)
+    monkeypatch.setattr(photo_read, "ask_groq", lambda crop, prompt: crops.append(crop) or {"kind": "닭"})
+    assert photo_read.read_kind(IMAGE) == "닭"
+    assert crops[0].shape[1] / crops[0].shape[0] == pytest.approx(ratio, abs=0.01)

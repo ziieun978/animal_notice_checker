@@ -1,5 +1,5 @@
-"""CLIP 학습용으로 지난 공고의 사진을 2장씩 모은다. 실행: python -m training.fetch_train
-목록을 이미 받았으면 API를 부르지 않고 사진만 이어서 받는다."""
+"""CLIP 학습용으로 지난 공고의 사진을 2장씩 모으기. 실행: python -m training.fetch_train
+목록을 이미 받았으면 API를 부르지 않고 사진만 이어서 받기"""
 import json
 import random
 from collections import Counter
@@ -15,17 +15,17 @@ from find.notices import NoticeError, get_all, load_keys
 
 OUT = Path("data/train")
 DAYS = 90
-PER_KIND = 2500  # 개와 고양이를 각각 이만큼까지 고른다
-MAX_SIDE = 640  # CLIP은 224로 줄여 보므로 이 정도면 충분하다
+PER_KIND = 2500  # 개와 고양이를 각각 이만큼까지 고르기
+MAX_SIDE = 640  # CLIP은 224로 줄여 보므로 이 정도면 충분함
 
 
 def group_key(row):
-    """함께 구조된 형제는 같은 값이 된다."""
+    """함께 구조된 형제는 같은 값이 됨"""
     return row["careRegNo"], row["happenPlace"].strip(), row["happenDt"]
 
 
 def pick(rows, used_groups, per_kind=PER_KIND):
-    """평가에 쓴 공고와 그 형제를 빼고, 형제 가운데 하나씩만 무작위로 고른다."""
+    """평가에 쓴 공고와 그 형제를 빼고, 형제 가운데 하나씩만 무작위로 고르기"""
     rows = sorted({row["desertionNo"]: row for row in rows}.values(), key=lambda row: row["desertionNo"])
     random.Random(42).shuffle(rows)
     seen, count, result = set(used_groups), Counter(), []
@@ -37,13 +37,13 @@ def pick(rows, used_groups, per_kind=PER_KIND):
             continue
         seen.add(group_key(row))
         count[kind] += 1
-        # 주소와 연락처는 학습에 필요 없으므로 남기지 않는다
+        # 주소와 연락처는 학습에 필요 없으므로 남기지 않기
         result.append({"id": row["desertionNo"], "kind": kind, "photos": [first, second]})
     return result
 
 
 def used_groups():
-    """평가용 80건과 학습 전 점수를 잰 공고는 모두 이 파일들에서 나왔다."""
+    """평가용 80건과 학습 전 점수를 잰 공고는 모두 이 파일들에서 나옴"""
     groups = set()
     for name in ("response", "response_old", "response_cat"):
         data = json.loads(Path(f"data/{name}.json").read_text(encoding="utf-8"))

@@ -1,11 +1,11 @@
-"""잘림으로 고른 사진만 다시 보며 '사진 밖으로 나감'과 '가려짐'을 나누는 화면."""
+"""잘림으로 고른 사진만 다시 보며 '사진 밖으로 나감'과 '가려짐'을 나누는 화면"""
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 EVAL = Path("data/eval")
-REVIEW = EVAL / "cropped_review.csv"  # labels.csv는 고치지 않고 따로 저장한다
+REVIEW = EVAL / "cropped_review.csv"  # labels.csv는 고치지 않고 따로 저장하기
 CHOICES = ["사진 밖으로 나감", "가려짐", "둘 다 아님"]
 
 

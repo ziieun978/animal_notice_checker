@@ -50,3 +50,18 @@ def test_thread_continues_after_error(store, monkeypatch, error, wait):
     with pytest.raises(Stop):
         preload.run()
     assert waits == [wait, wait]
+
+
+def test_only_dog_and_cat_photos_are_prepared(store, monkeypatch):
+    from find import similar
+    prepared = []
+    monkeypatch.setattr(preload, "fetch_notices", lambda: [{"upKindNm": k} for k in ("개", "기타", "고양이")])
+    monkeypatch.setattr(similar, "download_model", lambda: None)
+    monkeypatch.setattr(similar, "add_vectors", lambda rows, known: prepared.extend(r["upKindNm"] for r in rows))
+
+    def stop(seconds):
+        raise Stop
+    monkeypatch.setattr(preload.time, "sleep", stop)
+    with pytest.raises(Stop):
+        preload.run()
+    assert prepared == ["개", "고양이"]

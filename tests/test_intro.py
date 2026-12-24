@@ -18,7 +18,7 @@ FULL = {
 
 @pytest.fixture
 def fake_groq(monkeypatch):
-    """진짜 Groq 대신 정해 둔 답을 주고, 보낸 요청을 sent에 모은다."""
+    """진짜 Groq 대신 정해 둔 답을 주고, 보낸 요청을 sent에 모으기"""
     fake = SimpleNamespace(answer="", error=None, sent=[])
 
     def create(**request):
@@ -154,3 +154,8 @@ def test_check_facts_bad_answer(fake_groq, answer):
 def test_check_facts_empty_text(fake_groq, text):
     assert intro.check_facts(FULL, text) == {"status": "ok", "unsupported": []}
     assert fake_groq.sent == []
+
+
+def test_fallback_names_other_animal():
+    assert "동물(토끼)을 소개해요" in intro.fallback_text(intro.build_facts({"upKindNm": "토끼"}))
+    assert "동물을 소개해요" in intro.fallback_text(intro.build_facts({"upKindNm": ""}))

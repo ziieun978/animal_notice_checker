@@ -41,7 +41,7 @@ def page(monkeypatch, tmp_path):
     monkeypatch.setattr(st, "image", lambda *args, **kwargs: None)
     upload(monkeypatch, None)
     page = AppTest.from_file("../main.py", default_timeout=30)
-    monkeypatch.chdir(tmp_path)  # 배포한 서버처럼 시연용 공고가 없는 곳에서 실행한다
+    monkeypatch.chdir(tmp_path)  # 배포한 서버처럼 시연용 공고가 없는 곳에서 실행하기
     page.received = received
     return page
 
@@ -54,7 +54,7 @@ def test_example_fills_form_and_is_checked(page, monkeypatch):
     page.run()
     click(page, "예시 글 넣어 보기")
     upload(monkeypatch, "1")
-    page.run()  # 예시 글이 있으면 사진에서 읽은 글로 덮어쓰지 않는다
+    page.run()  # 예시 글이 있으면 사진에서 읽은 글로 덮어쓰지 않기
     assert page.text_input(key="colorCd").value == "갈색&흰색"
     click(page, "점검하기")
     assert not page.exception
@@ -88,7 +88,7 @@ def test_photo_fills_and_staff_text_wins(page, monkeypatch):
     page.text_input(key="colorCd").set_value("흰색").run()
     assert values(page) == ("흰색", "빨간 목줄") and notes(page) == 1
 
-    # 다른 사진으로 바꾸면 AI가 쓴 칸만 바뀐다
+    # 다른 사진으로 바꾸면 AI가 쓴 칸만 바뀜
     read_as(monkeypatch, "검정", "접힌 귀")
     upload(monkeypatch, "2")
     page.run()
@@ -121,7 +121,7 @@ def test_typing_while_reading_does_not_read_again(page, monkeypatch):
 
     def read(image):
         reads.append(1)
-        # 읽는 동안 직원이 다른 칸을 쓰면 화면이 다시 실행되는 것을 흉내 낸다
+        # 읽는 동안 직원이 다른 칸을 쓰면 화면이 다시 실행되는 것을 흉내 내기
         get_script_run_ctx().script_requests.request_rerun(RerunData())
         return {"status": "ok", "colorCd": "갈색", "specialMark": "빨간 목줄"}
 
@@ -167,3 +167,57 @@ def test_problems_after_third_are_named(page, monkeypatch):
     page.run()
     click(page, "점검하기")
     assert any(m.value == "이것도 채워 주세요: 문제3, 문제4" for m in page.markdown)
+
+
+KIND_BUTTON = "AI로 채우기"
+
+
+def ask_kind(page, monkeypatch, kind):
+    monkeypatch.setattr(photo_read, "read_kind", lambda image: kind)
+    upload(monkeypatch, "1")
+    page.run()
+    assert not any(b.label == KIND_BUTTON for b in page.button)  # 기타를 골라야 버튼이 나옴
+    page.radio(key="upKindNm").set_value("기타").run()
+    click(page, KIND_BUTTON)
+    assert not page.exception
+
+
+@pytest.mark.parametrize("kind, radio, other", [("고양이", "고양이", None), ("토끼", "기타", "토끼"), ("그 밖의 새", "기타", "새")])
+def test_kind_button_fills_kind(page, monkeypatch, kind, radio, other):
+    ask_kind(page, monkeypatch, kind)
+    assert page.radio(key="upKindNm").value == radio
+    if other is not None:
+        assert page.text_input(key="otherKind").value == other
+    assert any("동물 종류가 맞는지" in c.value for c in page.caption)
+    click(page, "점검하기")
+    assert not page.exception and page.received[0]["upKindNm"] == (radio if other is None else other)
+
+
+@pytest.mark.parametrize("kind, message", [(None, "읽지 못했어요"), ("모름", "알아보지 못했어요"), ("그 밖의 동물", "알아보지 못했어요")])
+def test_unread_kind_keeps_staff_text(page, monkeypatch, kind, message):
+    ask_kind(page, monkeypatch, kind)
+    assert any(message in i.value for i in page.info)
+    page.text_input(key="otherKind").set_value("친칠라").run()
+    assert not any(message in i.value for i in page.info)  # 직접 쓰면 안내가 사라짐
+    click(page, KIND_BUTTON)
+    assert page.text_input(key="otherKind").value == "친칠라"
+
+
+def test_new_photo_clears_only_ai_kind(page, monkeypatch):
+    ask_kind(page, monkeypatch, "토끼")
+    upload(monkeypatch, "2")
+    page.run()
+    assert page.radio(key="upKindNm").value is None
+    page.radio(key="upKindNm").set_value("기타").run()
+    click(page, KIND_BUTTON)
+    page.text_input(key="otherKind").set_value("친칠라").run()
+    assert not any("동물 종류가 맞는지" in c.value for c in page.caption)
+    upload(monkeypatch, "3")
+    page.run()
+    assert not page.exception and page.text_input(key="otherKind").value == "친칠라"
+
+
+def test_other_animal_gets_manual_photo_checks(page, monkeypatch):
+    ask_kind(page, monkeypatch, "토끼")
+    click(page, "점검하기")
+    assert "몸 전체가 나왔어요" in [c.label for c in page.checkbox]

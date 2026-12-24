@@ -1,4 +1,4 @@
-"""두 화면을 메뉴로 묶는다. 실행: streamlit run main.py"""
+"""두 화면을 메뉴로 묶기. 실행: streamlit run main.py"""
 import streamlit as st
 
 from find.preload import start_preload

@@ -15,14 +15,14 @@ GOOD_BOX = [20, 20, 80, 80]
 
 @pytest.fixture
 def boxes(monkeypatch):
-    """YOLO 대신 이 목록에 넣은 박스를 돌려준다."""
+    """YOLO 대신 이 목록에 넣은 박스를 돌려주기"""
     found = []
     monkeypatch.setattr(photo_check, "find_animals", lambda image: found)
     return found
 
 
 def make_photo(animal=150, background=150, box=GOOD_BOX, noise=40, size=100):
-    """단색 배경 위에 무늬(noise)가 있는 네모 동물을 그린다."""
+    """단색 배경 위에 무늬(noise)가 있는 네모 동물을 그리기"""
     image = np.full((size, size, 3), background, np.uint8)
     x1, y1, x2, y2 = box
     pattern = np.random.default_rng(0).integers(-noise, noise + 1, (y2 - y1, x2 - x1, 1))
@@ -109,7 +109,7 @@ def test_blurry(boxes):
 
 
 def test_sharpness_ignores_resolution(boxes):
-    # 같은 장면을 두 해상도로 찍은 것처럼, 1200픽셀 사진을 600픽셀로 줄인다.
+    # 같은 장면을 두 해상도로 찍은 것처럼, 1200픽셀 사진을 600픽셀로 줄이기
     blocks = np.random.default_rng(0).integers(0, 256, (30, 30, 3), np.uint8)
     large = cv2.resize(blocks, (1200, 1200), interpolation=cv2.INTER_NEAREST)
     small = cv2.resize(large, (600, 600), interpolation=cv2.INTER_AREA)

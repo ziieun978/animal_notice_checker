@@ -2,7 +2,7 @@ from find import kakao_map
 
 
 def test_every_region_has_label_and_closed_border():
-    assert len(kakao_map.SIDO) == 16  # 2026년 7월에 전남과 광주가 하나로 합쳐졌다
+    assert len(kakao_map.SIDO) == 16  # 2026년 7월에 전남과 광주가 하나로 합쳐짐
     for region in kakao_map.SIDO.values():
         lat, lon = region["label"]
         assert 33 < lat < 39 and 124 < lon < 132

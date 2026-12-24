@@ -10,7 +10,7 @@ from PIL import Image
 
 IMAGES = Path("data/eval/images")
 NOTICES = Path("data/eval/notices.csv")
-# 담당자 이름과 연락처는 넣지 않는다
+# 담당자 이름과 연락처는 넣지 않기
 COLUMNS = ["desertionNo", "split", "upKindNm", "careRegNo", "happenDt", "happenPlace",
            "colorCd", "weight", "age", "specialMark", "sfeSoci", "sfeHealth",
            "healthChk", "vaccinationChk", "popfile1", "popfile2"]
@@ -24,7 +24,7 @@ def load_items(path):
 
 
 def group_key(item):
-    # 보호소, 발견 장소, 구조일이 모두 같으면 함께 구조된 형제로 본다
+    # 보호소, 발견 장소, 구조일이 모두 같으면 함께 구조된 형제로 보기
     return item["careRegNo"], item["happenPlace"].strip(), item["happenDt"]
 
 
@@ -53,7 +53,7 @@ def download(item):
     path = IMAGES / (item["desertionNo"] + ".jpg")
     if path.exists():
         return True
-    for attempt in range(2):  # 실패하면 한 번 더 요청한다
+    for attempt in range(2):  # 실패하면 한 번 더 요청하기
         try:
             r = requests.get(item["popfile1"], timeout=20)
             r.raise_for_status()
@@ -79,10 +79,10 @@ rows = []
 for split, items in [("tune", dog_tune + cat_tune), ("test", dog_test + cat_test)]:
     for item in items:
         rows.append({**item, "split": split})
-random.shuffle(rows)  # 정답을 붙일 때 개와 고양이가 섞여 나오게 한다
+random.shuffle(rows)  # 정답을 붙일 때 개와 고양이가 섞여 나오게 하기
 
 IMAGES.mkdir(parents=True, exist_ok=True)
-with ThreadPoolExecutor(4) as pool:  # 사진을 4장씩 동시에 받는다
+with ThreadPoolExecutor(4) as pool:  # 사진을 4장씩 동시에 받기
     ok = list(pool.map(download, rows))
 print("받은 사진:", ok.count(True), "/", len(rows))
 

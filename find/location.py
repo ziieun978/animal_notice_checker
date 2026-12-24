@@ -10,7 +10,7 @@ URL = "https://dapi.kakao.com/v2/local/search/address.json"
 
 
 class LocationError(Exception):
-    """카카오에 물어보지 못했다. 주소를 못 찾은 것과 다르다."""
+    """카카오에 물어보지 못함. 주소를 못 찾은 것과 다름"""
 
 
 def ask_kakao(address):
@@ -25,17 +25,17 @@ def ask_kakao(address):
 
 
 def find_location(address):
-    """(위도, 경도)를 돌려준다. 번지까지 정확히 찾지 못하면 None."""
+    """(위도, 경도)를 돌려주기. 번지까지 정확히 찾지 못하면 None."""
     if not address:
         return None
     try:
         documents = ask_kakao(address)
     except LocationError:
-        # 한 곳만 잠깐 실패해도 지도 전체가 안 나오므로 한 번 더 물어본다
+        # 한 곳만 잠깐 실패해도 지도 전체가 안 나오므로 한 번 더 물어보기
         time.sleep(1)
         documents = ask_kakao(address)
     for found in documents:
-        # 동이나 도로까지만 찾은 결과(REGION, ROAD)는 엉뚱한 곳에 핀이 생겨서 쓰지 않는다
+        # 동이나 도로까지만 찾은 결과(REGION, ROAD)는 엉뚱한 곳에 핀이 생겨서 쓰지 않기
         if found["address_type"] in ("REGION_ADDR", "ROAD_ADDR"):
             return float(found["y"]), float(found["x"])
     return None

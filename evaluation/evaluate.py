@@ -1,4 +1,4 @@
-"""붙여 둔 정답과 사진 점검 결과를 비교한다. 사용법: python -m evaluation.evaluate tune"""
+"""붙여 둔 정답과 사진 점검 결과를 비교하기. 사용법: python -m evaluation.evaluate tune"""
 import sys
 from pathlib import Path
 
@@ -16,7 +16,7 @@ if split not in ("tune", "test"):
 notices = pd.read_csv(EVAL / "notices.csv", dtype=str)[["desertionNo", "split", "upKindNm"]]
 labels = pd.read_csv(EVAL / "labels.csv", dtype={"desertionNo": str})
 
-# 잘림은 다시 나눈 결과에서 "사진 밖으로 나감"만 인정한다
+# 잘림은 다시 나눈 결과에서 "사진 밖으로 나감"만 인정하기
 review = pd.read_csv(EVAL / "cropped_review.csv", dtype=str)
 cropped_one = labels[(labels["animal_count"] == "한 마리") & labels["cropped"]]
 if set(cropped_one["desertionNo"]) != set(review["desertionNo"]):
@@ -38,7 +38,7 @@ data.to_csv(EVAL / f"result_{split}.csv", index=False, encoding="utf-8-sig")
 print(f"[{split}] 사진 {len(data)}장, YOLO가 한 마리를 찾음 {(data['found'] == 'one').sum()}장")
 print(pd.crosstab(data["animal_count"], data["found"]))
 
-# 작음·잘림 등은 사람이 "한 마리"로 본 사진에서만 비교한다
+# 작음·잘림 등은 사람이 "한 마리"로 본 사진에서만 비교하기
 one = data[data["animal_count"] == "한 마리"]
 print(f"\n한 마리 사진 {len(one)}장에서 비교")
 for c in CODES:
