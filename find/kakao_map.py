@@ -1,11 +1,11 @@
-"""카카오맵에 시·도 영역이나 보호소 핀을 그린다. 누르면 그 지역 이름이나 보호소 주소를 알려 준다."""
+"""카카오맵에 시·도 영역이나 보호소 핀을 그리기. 누르면 그 지역 이름이나 보호소 주소를 알려 주기"""
 import json
 from pathlib import Path
 
 import streamlit as st
 
 # 통계청 SGIS 행정동 경계(공공누리 제1유형)를 vuski/admdongkor가 가공한 2026-10-01 시·도 경계(CC BY 4.0).
-# 점을 약 500m 간격으로 줄이고 작은 섬을 뺐다. label은 서로 겹치지 않게 옮겼다. {지역 이름: {short, label: [위도, 경도], paths}}
+# 점을 약 500m 간격으로 줄이고 작은 섬을 뺌. label은 서로 겹치지 않게 옮김. {지역 이름: {short, label: [위도, 경도], paths}}
 SIDO = json.loads((Path(__file__).parent / "sido.json").read_text(encoding="utf-8"))
 
 CSS = """
@@ -133,18 +133,18 @@ def draw(key, view, pins=(), picked=None, show_count=False, regions=(), on_regio
     component = st.components.v2.component(
         "shelter_map", html='<div class="shelter-map"></div>', css=CSS, js=JS, isolate_styles=False)
     return component(
-        # 조건마다 key를 다르게 해서, 다른 지역에 다녀오면 전에 누른 핀이 남지 않게 한다
+        # 조건마다 key를 다르게 해서, 다른 지역에 다녀오면 전에 누른 핀이 남지 않게 하기
         key=f"map-{view}", on_address_change=lambda: None, on_region_change=on_region,
         data={"key": key, "view": view, "pins": list(pins), "picked": picked, "show_count": show_count,
               "regions": list(regions)})
 
 
 def show_map(key, pins, picked, view, show_count):
-    """누른 핀의 주소를 돌려준다. 아직 누르지 않았으면 None."""
+    """누른 핀의 주소를 돌려주기. 아직 누르지 않았으면 None."""
     return draw(key, view, pins=pins, picked=picked, show_count=show_count).address
 
 
 def show_regions(key, counts, view, on_region):
-    """시·도마다 공고 수를 보여 준다. 누르면 on_region을 부르고, 이름은 session_state에 들어 있다."""
+    """시·도마다 공고 수를 보여 주기. 누르면 on_region을 부르고, 이름은 session_state에 들어 있음"""
     regions = [{"name": name, "count": counts[name], **SIDO[name]} for name in SIDO if counts.get(name)]
     draw(key, view, regions=regions, on_region=on_region)

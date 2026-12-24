@@ -1,4 +1,4 @@
-"""평가용 사진에 눈으로 본 정답을 붙이는 화면."""
+"""평가용 사진에 눈으로 본 정답을 붙이는 화면"""
 from pathlib import Path
 
 import pandas as pd

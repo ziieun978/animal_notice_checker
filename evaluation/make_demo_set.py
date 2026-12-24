@@ -1,4 +1,4 @@
-"""시연용 공고를 뽑아 data/demo에 저장한다. 평가용 공고와 그 형제 공고는 뽑지 않는다."""
+"""시연용 공고를 뽑아 data/demo에 저장하기. 평가용 공고와 그 형제 공고는 뽑지 않기"""
 import csv
 import json
 import random
@@ -12,18 +12,18 @@ from check.intro import PHONE
 
 DEMO = Path("data/demo")
 COUNTS = {"개": 6, "고양이": 4}
-# 화면에 넣을 항목만 저장한다. 담당자 이름과 연락처 항목은 넣지 않는다
+# 화면에 넣을 항목만 저장하기. 담당자 이름과 연락처 항목은 넣지 않기
 FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark",
           "sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
 
 
 def group_key(item):
-    # 보호소, 발견 장소, 구조일이 모두 같으면 함께 구조된 형제로 본다
+    # 보호소, 발견 장소, 구조일이 모두 같으면 함께 구조된 형제로 보기
     return item["careRegNo"], item["happenPlace"].strip(), item["happenDt"]
 
 
 def pick(items, eval_ids):
-    """평가용과 겹치지 않게, 형제는 1건만 남겨 섞는다."""
+    """평가용과 겹치지 않게, 형제는 1건만 남겨 섞기"""
     seen = {group_key(i) for i in items if i["desertionNo"] in eval_ids}
     result = []
     for item in items:

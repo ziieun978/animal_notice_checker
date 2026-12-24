@@ -13,6 +13,8 @@ ANSWER_KEYS = ["personality", "health", "feature"]
 
 # 화면에 보여 줄 순서: 원래 주인용이 먼저, 새 가족용이 다음
 ITEMS = [
+    {"code": "kind", "label": "동물 종류 정보 없음", "group": "owner",
+     "question": "토끼나 앵무새처럼 어떤 동물인지 적어 주세요"},
     {"code": "color", "label": "털색 정보 없음", "group": "owner",
      "question": "털색과 무늬가 어떤가요?"},
     {"code": "feature", "label": "겉모습 특징 정보 없음", "group": "owner",
@@ -72,7 +74,7 @@ def is_blank_number(value):
 
 def ask_groq(texts):
     load_dotenv()
-    # 키가 없어도 import는 되도록 여기서 만든다
+    # 키가 없어도 import는 되도록 여기서 만들기
     client = groq.Groq(timeout=20, max_retries=1)
     response = client.chat.completions.create(
         model=MODEL,
@@ -95,6 +97,9 @@ def check_text(notice):
     status = "ok"
     missing = set()
 
+    # None은 아직 고르지 않은 것이라 화면에서 따로 알려 주기
+    if notice.get("upKindNm") is not None and is_blank(notice["upKindNm"]):
+        missing.add("kind")
     if is_blank(notice.get("colorCd")):
         missing.add("color")
     if is_blank(notice.get("happenPlace")):
@@ -115,7 +120,7 @@ def check_text(notice):
         try:
             answer = ask_groq(texts)
         except (groq.GroqError, ValueError) as error:
-            # 오류 내용에 키나 글이 섞일 수 있어 종류만 남긴다
+            # 오류 내용에 키나 글이 섞일 수 있어 종류만 남기기
             logging.warning("Groq 글 점검 실패: %s", type(error).__name__)
             status = "unchecked"
 

@@ -1,4 +1,8 @@
-from check.check_notice import summarize
+import numpy as np
+import pytest
+
+from check import check_notice as module
+from check.check_notice import check_notice, summarize
 
 
 def photo(*codes, reason=None):
@@ -45,3 +49,13 @@ def test_both_unchecked_still_shows_known_problems():
     r = summarize(photo(reason="multiple"), text("color", status="unchecked"))
     assert r["message"] == "확인하지 못한 항목 2개"
     assert labels(r["first"]) == ["color"]
+
+
+@pytest.mark.parametrize("kind, checked", [("개", True), ("고양이", True), (None, True), ("토끼", False), ("", False)])
+def test_only_dog_and_cat_photos_are_checked(monkeypatch, kind, checked):
+    calls = []
+    monkeypatch.setattr(module, "check_photo", lambda image: calls.append(1) or photo() | {"boxes": []})
+    monkeypatch.setattr(module, "check_text", lambda notice: text())
+    result = check_notice(np.zeros((10, 10, 3), np.uint8), {"upKindNm": kind})
+    assert bool(calls) == checked
+    assert result["unchecked"] == ([] if checked else ["사진: 개와 고양이가 아니라서 직접 확인 필요"])

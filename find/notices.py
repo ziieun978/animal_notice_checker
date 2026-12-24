@@ -1,4 +1,4 @@
-"""지금 공고 중인 개와 고양이를 공공 API에서 받기. 확인: python -m find.notices"""
+"""지금 공고 중인 동물을 공공 API에서 받기. 확인: python -m find.notices"""
 import os
 import re
 from collections import Counter
@@ -12,10 +12,10 @@ from dotenv import load_dotenv
 from check.intro import PHONE
 
 
-# 전화번호와 담당자 이름은 받아도 남기지 않는다
+# 전화번호와 담당자 이름은 받아도 남기지 않기
 FIELDS = ["desertionNo", "noticeNo", "upKindNm", "kindNm", "colorCd", "sexCd", "age", "weight", "happenDt",
           "happenPlace", "specialMark", "noticeEdt", "careNm", "careAddr", "popfile1", "popfile2"]
-# 공고마다 옛 이름과 새 이름을 섞어 쓰므로 새 이름으로 맞춘다
+# 공고마다 옛 이름과 새 이름을 섞어 쓰므로 새 이름으로 맞추기
 NEW_REGION = {
     "강원도": "강원특별자치도",
     "전라북도": "전북특별자치도",
@@ -25,18 +25,18 @@ NEW_REGION = {
 }
 
 
-# 도로명이나 동 이름 뒤의 번지까지만 남긴다
+# 도로명이나 동 이름 뒤의 번지까지만 남기기
 ADDRESS = re.compile(r"^.*?(?:로|길|동|리|가|읍|면)\s*(?:산\s*)?\d+(?:-\d+)?(?:번?길\s*\d+(?:-\d+)?)?(?=\s|\(|,|$)")
 
 KST = timezone(timedelta(hours=9))
 # 배포한 서버의 시계는 한국 시간이 아님
 
 class NoticeError(Exception):
-    """공고를 받지 못했다. 문구에 키나 요청 주소를 넣지 않는다."""
+    """공고를 받지 못함. 문구에 키나 요청 주소를 넣지 않기"""
 
 
 def clean_address(text):
-    """주소 뒤의 건물 이름을 뺀다. 휴대폰 번호가 적힌 곳도 있어서 받자마자 지운다."""
+    """주소 뒤의 건물 이름을 빼기. 휴대폰 번호가 적힌 곳도 있어서 받자마자 지우기"""
     found = ADDRESS.match(text or "")
     if found:
         return " ".join(found.group().split())
@@ -70,7 +70,7 @@ def get_page(page, begin, end, only_open=True):
     try:
         r = requests.get(os.environ["URL"], params=params, timeout=30)
     except requests.RequestException as e:
-        # 원래 오류 메시지에는 키가 든 주소가 있어서 오류 종류만 남긴다
+        # 원래 오류 메시지에는 키가 든 주소가 있어서 오류 종류만 남기기
         raise NoticeError(f"요청 실패: {type(e).__name__}") from None
     found = re.search(r"(?:resultCode|returnReasonCode)\W+(\d+)", r.text)
     code = found.group(1) if found else "없음"
@@ -80,7 +80,7 @@ def get_page(page, begin, end, only_open=True):
 
 
 def get_all(begin, end, only_open=True):
-    """기간 안의 공고를 모든 쪽에서 받는다."""
+    """기간 안의 공고를 모든 쪽에서 받기"""
     rows, page = [], 1
     while True:
         body = get_page(page, begin, end, only_open)
@@ -98,19 +98,19 @@ def load_keys():
 
 
 def fetch_notices(days=14):
-    """최근 days일 동안 구조되어 공고 중인 개와 고양이를 모두 받는다."""
+    """최근 days일 동안 구조되어 공고 중인 동물을 모두 받기"""
     load_keys()
     end = datetime.now(KST).date()
     
     middle = end - timedelta(days=days // 2)
-    # API가 느릴 때가 많아서 기간을 둘로 나눠 동시에 받는다
+    # API가 느릴 때가 많아서 기간을 둘로 나눠 동시에 받기
     with ThreadPoolExecutor(2) as pool:
         older = pool.submit(get_all, end - timedelta(days=days), middle - timedelta(days=1))
         newer = pool.submit(get_all, middle, end)
         rows = older.result() + newer.result()
 
-    # 받는 동안 새 공고가 올라오면 같은 공고가 두 쪽에 나올 수 있어서 번호로 하나만 남긴다
-    unique = {row["desertionNo"]: row for row in rows if row["upKindNm"] in ("개", "고양이")}
+    # 받는 동안 새 공고가 올라오면 같은 공고가 두 쪽에 나올 수 있어서 번호로 하나만 남기기
+    unique = {row["desertionNo"]: row for row in rows}
     notices = []
     for row in unique.values():
         notice = {field: row.get(field) for field in FIELDS}

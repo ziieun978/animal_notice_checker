@@ -1,4 +1,4 @@
-"""올린 사진과 비슷한 공고를 추가 학습한 DINOv2로 찾기."""
+"""올린 사진과 비슷한 공고를 추가 학습한 DINOv2로 찾기"""
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -19,15 +19,15 @@ from training.train_clip import test_view, to_dinov2
 MODEL = Path(__file__).resolve().parent.parent / "data/clip/dinov2_best"
 MODEL_URL = "https://github.com/ziieun978/animal_notice_checker/releases/download/v2.0"
 MODEL_SHA256 = "b53eef7986af5ea81a4b786462ee3787c567aeecbdd644012746df57d8254a13"
-MAX_SIDE = 640  # 학습 사진과 같은 크기로 줄인다
+MAX_SIDE = 640  # 학습 사진과 같은 크기로 줄이기
 CHUNK = 16  # 한 번에 받아 두는 사진 수
 chunk_lock = Lock()
 
 def download_model():
-    """학습한 모델이 없으면 GitHub Release에서 받기."""
+    """학습한 모델이 없으면 GitHub Release에서 받기"""
     if MODEL.exists():
         return
-    # 받다가 끊긴 모델을 쓰지 않게, 다 받아 확인한 뒤에 폴더 이름을 바꾼다
+    # 받다가 끊긴 모델을 쓰지 않게, 다 받아 확인한 뒤에 폴더 이름을 바꾸기
     part = MODEL.with_name("dinov2_best_part")
     part.mkdir(parents=True, exist_ok=True)
     for name in ("config.json", "model.safetensors"):
@@ -54,7 +54,7 @@ def shrink(image):
 
 
 def download(url):
-    """공고 사진을 받는다. 받지 못하거나 열 수 없으면 None."""
+    """공고 사진을 받기. 받지 못하거나 열 수 없으면 None."""
     try:
         r = requests.get(url.replace("http://", "https://", 1), timeout=15)
     except requests.RequestException:
@@ -65,7 +65,7 @@ def download(url):
 
 @torch.no_grad()
 def to_vector(image):
-    """동물만 잘라 숫자 벡터로 바꾼다. 한 마리로 잡히지 않으면 사진 전체를 쓴다."""
+    """동물만 잘라 숫자 벡터로 바꾸기. 한 마리로 잡히지 않으면 사진 전체를 쓰기"""
     image = shrink(image)
     crop = crop_animal(image)
     crop = image if crop is None else crop
@@ -74,21 +74,21 @@ def to_vector(image):
 
 
 def add_vectors(notices, known, on_progress=lambda done, total: None):
-    """아직 계산하지 않은 공고 사진의 벡터를 known({사진 주소: 벡터})에 더한다."""
+    """아직 계산하지 않은 공고 사진의 벡터를 known({사진 주소: 벡터})에 더하기"""
     new = [n["popfile1"] for n in notices if n["popfile1"] and n["popfile1"] not in known]
     with ThreadPoolExecutor(8) as pool:
-        # 사진을 모두 받아 두면 메모리가 모자랄 수 있어서 조금씩 나눠 받는다
+        # 사진을 모두 받아 두면 메모리가 모자랄 수 있어서 조금씩 나눠 받기
         for start in range(0, len(new), CHUNK):
-            with chunk_lock:  # 여러 명이 동시에 찾아도 같은 사진을 두 번 계산하지 않는다
+            with chunk_lock:  # 여러 명이 동시에 찾아도 같은 사진을 두 번 계산하지 않기
                 urls = [url for url in new[start:start + CHUNK] if url not in known]
                 for url, photo in zip(urls, pool.map(download, urls)):
-                    if photo is not None:  # 실패한 사진은 다음에 다시 받아 본다
+                    if photo is not None:  # 실패한 사진은 다음에 다시 받아 보기
                         known[url] = to_vector(photo)
             on_progress(min(start + CHUNK, len(new)), len(new))
 
 
 def find_similar(image, notices, known, on_progress=lambda done, total: None, top=5):
-    """비슷한 순서로 공고를 top건까지, 그리고 사진을 확인하지 못한 공고 수를 돌려준다."""
+    """비슷한 순서로 공고를 top건까지, 그리고 사진을 확인하지 못한 공고 수를 돌려주기"""
     query = to_vector(image)
     add_vectors(notices, known, on_progress)
     ready = [n for n in notices if n["popfile1"] in known]

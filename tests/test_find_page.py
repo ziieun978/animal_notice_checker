@@ -30,7 +30,7 @@ def page(monkeypatch, tmp_path):
     monkeypatch.setattr(preload, "data", {"notices": [], "time": 0.0, "failed": 0.0})
     monkeypatch.setattr(similar, "MODEL", tmp_path)
     monkeypatch.setattr(similar, "find_similar", lambda *args: ([row], 0))
-    # 사진을 화면에 그리는 일은 확인하지 않는다
+    # 사진을 화면에 그리는 일은 확인하지 않기
     monkeypatch.setattr(DeltaGenerator, "image", lambda self, *args, **kwargs: None)
     return AppTest.from_file("../screens/find_page.py", default_timeout=30)
 
@@ -50,6 +50,10 @@ def test_result_stays_until_new_photo(page, monkeypatch):
     assert candidates(page)
     page.radio[0].set_value("고양이").run()
     assert not page.exception and candidates(page)
+    page.radio[0].set_value("기타").run()
+    assert not page.exception and not candidates(page)
+    page.radio[0].set_value("개").run()
+    assert candidates(page)
 
     upload(monkeypatch, GOOD, file_id="2")
     page.run()
@@ -68,7 +72,7 @@ def test_list_shows_without_photo(page, monkeypatch):
     assert not page.exception and page.button[0].disabled
     card = next(c.value for c in page.caption if "부산-1" in c.value)
     assert "12월 20일" in card and "암컷" in page.text[0].value
-    assert "](" not in card  # 공고에 적힌 링크가 눌리는 링크로 바뀌지 않는다
+    assert "](" not in card  # 공고에 적힌 링크가 눌리는 링크로 바뀌지 않음
     page.radio[0].set_value("고양이").run()
     assert "공고가 없어요" in page.info[0].value
 
@@ -124,3 +128,13 @@ def test_pin_guide_only_with_pins(page, monkeypatch):
         page.selectbox[0].set_value("부산광역시").run()
         assert not page.exception
         assert any("핀을 누르면" in c.value for c in page.caption) == shown
+
+
+def test_other_animals_are_listed_without_photo_search(page, monkeypatch):
+    row = preload.fetch_notices()[0] | {"upKindNm": "기타", "kindNm": "기타축종", "noticeNo": "부산-2"}
+    monkeypatch.setattr(preload, "fetch_notices", lambda: [row])
+    upload(monkeypatch, GOOD)
+    page.run().radio[0].set_value("기타").run()
+    assert not page.exception and page.button[0].disabled
+    assert any("부산-2" in c.value for c in page.caption)
+    assert "개와 고양이만" in page.info[0].value

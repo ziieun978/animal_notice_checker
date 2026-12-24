@@ -7,7 +7,7 @@ from check.photo_check import find_animals, load_image
 TRAIN = Path("data/train")
 MIN_DIFF = 8
 CROPS = Path("data/clip/crops")
-MARGIN = 0.05  # 귀나 꼬리가 잘리지 않게 박스보다 조금 넓게 자른다
+MARGIN = 0.05  # 귀나 꼬리가 잘리지 않게 박스보다 조금 넓게 자르기
 
 def shrink(image):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -18,7 +18,7 @@ def is_same(first, second):
 
 
 def crop_animal(image):
-    """동물이 딱 한 마리일 때만 잘라서 돌려준다. 아니면 None."""
+    """동물이 딱 한 마리일 때만 잘라서 돌려주기. 아니면 None."""
     boxes = find_animals(image)
     if len(boxes) != 1:
         return None
