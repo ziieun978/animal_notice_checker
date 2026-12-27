@@ -9,7 +9,7 @@ import streamlit as st
 SIDO = json.loads((Path(__file__).parent / "sido.json").read_text(encoding="utf-8"))
 
 CSS = """
-.shelter-map { width: 100%; height: 650px; border-radius: 8px; overflow: hidden; }
+.shelter-map { width: 100%; height: 560px; border-radius: 8px; overflow: hidden; }
 .shelter-map img { max-width: none; }
 .shelter-map .notice { padding: 24px; line-height: 1.6; }
 .shelter-pin {
@@ -24,7 +24,7 @@ CSS = """
   background: #FFFFFF; color: #17352E; white-space: nowrap; font: 600 13px 'IBM Plex Sans KR', sans-serif;
 }
 .region-label:hover, .region-label:focus-visible { background: #FFE45C; }
-@media (max-width: 640px) { .shelter-map { height: 500px; } }
+@media (max-width: 640px) { .shelter-map { height: 350px; } }
 """
 
 JS = """

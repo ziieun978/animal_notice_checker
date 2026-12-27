@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -6,8 +8,11 @@ from streamlit.runtime.scriptrunner import RerunData, get_script_run_ctx
 from streamlit.testing.v1 import AppTest
 
 from check import check_notice
+from check import intro
 from check import photo_read
+from check.text_check import ITEMS
 from find import preload
+from screens.look import mark_parts
 
 GOOD = cv2.imencode(".jpg", np.zeros((50, 50, 3), np.uint8))[1].tobytes()
 RESULT = {"message": "부족한 점 1개", "first": [{"label": "건강 정보 없음", "advice": "건강은 어떤가요?"}],
@@ -265,3 +270,61 @@ def test_unpicked_kind_is_explained(page, monkeypatch):
     page.radio(key="upKindNm").set_value("개").run()
     click(page, "점검하기")
     assert not any("동물 종류를 고르지 않았어요" in i.value for i in page.info)
+
+
+def intro_html(page):
+    return next((h.proto.body for h in page.get("html") if "class='intro'" in h.proto.body), None)
+
+
+def steps_now(page):
+    body = next(h.proto.body for h in page.get("html") if "class='steps'" in h.proto.body)
+    return body.split("class='now'><span>")[1][0]
+
+
+def test_intro_is_marked_edited_and_checked_again(page, monkeypatch):
+    monkeypatch.setattr(intro, "write_intro", lambda notice: {"status": "ok", "text": "갈색 개예요. 산책을 좋아해요."})
+    monkeypatch.setattr(intro, "check_facts", lambda notice, text: {
+        "status": "ok", "unsupported": ["산책을 좋아해요."] if "산책" in text else []})
+    upload(monkeypatch, "1")
+    page.run()
+    assert steps_now(page) == "1"
+    click(page, "점검하기")
+    assert steps_now(page) == "2"
+    click(page, "소개글 초안 만들기")
+    assert not page.exception and steps_now(page) == "3"
+    assert "<mark>산책을 좋아해요.</mark>" in intro_html(page)
+    assert not any(b.label == "소개글 초안 만들기" for b in page.button)
+
+    click(page, "고치기")
+    page.text_area(key="new_intro").set_value("버릴 글")
+    click(page, "취소")
+    assert "산책" in intro_html(page)
+
+    click(page, "고치기")
+    assert page.text_area(key="new_intro").value == "갈색 개예요. 산책을 좋아해요."
+    page.text_area(key="new_intro").set_value("갈색 개예요.")
+    click(page, "저장하고 사실 검사하기")
+    assert not page.exception and "<mark>" not in intro_html(page) and page.success
+
+    click(page, "점검하기")  # 다시 점검하면 전 소개글이 남지 않음
+    assert intro_html(page) is None and steps_now(page) == "2"
+
+
+def test_mark_parts_escapes_and_keeps_longest():
+    assert mark_parts("<b>가 나 다", ["가", "가 나"]) == "&lt;b&gt;<mark>가 나</mark> 다"
+    assert mark_parts("가 & 나", []) == "가 &amp; 나"
+
+
+def test_new_photo_button_empties_uploader(page, monkeypatch):
+    keys = []
+    monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: keys.append(kwargs["key"]) or FakePhoto("1"))
+    page.run()
+    click(page, "사진 바꾸기")
+    assert not page.exception and keys[-1] != keys[0]
+
+
+def test_places_match_labels():
+    # app.py를 import하면 화면이 실행되므로 코드에 적힌 글자로 확인하기
+    code = Path(__file__).parent.parent.joinpath("screens", "app.py").read_text(encoding="utf-8")
+    for item in ITEMS:
+        assert f'"{item["label"]}": ' in code

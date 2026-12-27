@@ -93,6 +93,7 @@ flowchart LR
 animal_notice_checker/
 ├─ main.py        앱 시작, 메뉴
 ├─ screens/       화면: 공고 점검, 공고 찾기
+├─ assets/        앱 이름 그림
 ├─ check/         공고 점검: 사진·글 점검, 사진에서 털색 읽기, 소개글과 사실 검사
 ├─ find/          공고 찾기: 공고 받기, 비슷한 사진 찾기, 지도, 시·도 경계
 ├─ training/      모델 추가 학습: 사진 모으기, 자르기, 나누기, 학습
