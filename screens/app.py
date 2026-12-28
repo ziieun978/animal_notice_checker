@@ -1,12 +1,14 @@
 import json
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
 
 from check.check_notice import check_notice
-from check.intro import check_facts, write_intro
-from check.photo_check import draw_boxes, load_image
+from check.intro import check_facts, clean, write_intro
+from check.photo_check import PROBLEMS, draw_boxes, load_image
 from check.photo_read import UNKNOWN, read_kind, read_photo
+from find.notices import KST
 from screens.look import copy_button, jump_button, mark_parts, show_steps
 from screens.plain import plain
 
@@ -30,15 +32,16 @@ TEXT_CHECKS = [
 
 # "칸으로 가기"를 눌렀을 때 옮겨 갈 칸. 성격과 건강은 접혀 있지 않은 특징 칸에 써도 됨. 여기에 없으면 사진 문제
 PLACES = {"동물 종류 정보 없음": "otherKind", "털색 정보 없음": "colorCd", "발견 장소 정보 없음": "happenPlace",
+          "발견 날짜 정보 없음": "happenDt",
           "몸무게 정보 없음": "weight", "나이 정보 없음": "age", "겉모습 특징 정보 없음": "specialMark",
           "성격 정보 없음": "specialMark", "건강 정보 없음": "specialMark"}
 
 DEMO = Path("data/demo")  # evaluation/make_demo_set.py가 만듦
 OPTIONAL = ["sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
-FIELDS = ["upKindNm", "otherKind", "colorCd", "happenPlace", "weight", "age", "specialMark", *OPTIONAL]
+FIELDS = ["upKindNm", "otherKind", "colorCd", "happenPlace", "happenDt", "weight", "age", "specialMark", *OPTIONAL]
 # 지어낸 공고. 점검 결과를 볼 수 있게 건강 정보를 일부러 뺌
-EXAMPLE = {"upKindNm": "개", "colorCd": "갈색&흰색", "happenPlace": "행복공원 입구", "weight": "5.2kg",
-           "age": "2023년생", "specialMark": "빨간 목줄을 하고 있음, 사람을 잘 따름"}
+EXAMPLE = {"upKindNm": "개", "colorCd": "갈색&흰색", "happenPlace": "행복공원 입구", "happenDt": "20261220",
+           "weight": "5.2kg", "age": "2023년생", "specialMark": "빨간 목줄을 하고 있음, 사람을 잘 따름"}
 
 READ_MESSAGES = {
     "no_animal": "사진에서 개나 고양이를 찾지 못해 읽지 않았어요. 다른 동물이면 아래에서 기타를 고르고, 털색과 특징을 직접 써 주세요.",
@@ -63,6 +66,9 @@ def fill_form(values):
     """공고 내용을 입력 칸에 넣기. 값이 없는 칸은 비우기"""
     for field in FIELDS:
         st.session_state[field] = values.get(field) or (None if field == "upKindNm" else "")
+    # 달력 칸에는 글자가 아니라 날짜를 넣어야 함. 공공 API는 20261214처럼 줌
+    day = values.get("happenDt")
+    st.session_state["happenDt"] = datetime.strptime(day, "%Y%m%d").date() if day else None
     new_photo()  # 전에 올린 사진이 공고 사진과 섞이지 않게 비우기
     st.session_state["ai"] = {}
     st.session_state.pop("ai_kind", None)
@@ -137,6 +143,8 @@ def ai_note(place, field):
 
 
 def edit_intro():
+    if "intro" not in st.session_state:  # 다시 점검하는 동안 누르면 소개글이 이미 지워져 있음
+        return
     st.session_state["editing"] = True
     st.session_state["new_intro"] = st.session_state["intro"]
 
@@ -145,10 +153,16 @@ def stop_editing():
     st.session_state["editing"] = False
 
 
+def with_guessed_age(notice):
+    """유기동물의 나이는 짐작한 값이라, 소개글에 확실한 것처럼 쓰지 않게 "추정"을 붙이기"""
+    age = clean("age", notice["age"])
+    return notice | {"age": f"{age} 추정"} if age and "추정" not in age else notice
+
+
 def check_intro(text):
     """소개글을 저장하고 입력한 사실과 비교하기"""
     # 검사가 끝난 뒤에 함께 저장해야, 검사하지 않은 글이 검사한 글처럼 보이지 않음
-    checked = check_facts(st.session_state["facts"], text)
+    checked = check_facts(with_guessed_age(st.session_state["facts"]), text)
     st.session_state["intro"], st.session_state["checked"] = text, checked
 
 
@@ -156,9 +170,20 @@ def make_intro(notice):
     """소개글 초안을 받아 사실 검사까지 하기"""
     # 만드는 도중에 멈추면 초안 버튼부터 다시 나오게 전 소개글을 먼저 지우기
     st.session_state.pop("intro", None)
-    draft = write_intro(notice)
+    draft = write_intro(with_guessed_age(notice))
     st.session_state["intro_status"] = draft["status"]
     check_intro(draft["text"])
+
+
+def not_a_problem(label):
+    """직원이 보고 문제가 아니라고 한 사진 점검 결과를 빼기"""
+    result = st.session_state.get("result")
+    # 다시 점검하는 동안 누르거나 빠르게 두 번 누르면 아무것도 하지 않기
+    if result is None or label in result.get("dismissed", []):
+        return
+    problems = [p for p in result["problems"] if p["label"] != label]
+    st.session_state["result"] = result | {"problems": problems, "first": problems[:3],
+                                           "dismissed": result.get("dismissed", []) + [label]}
 
 
 def step():
@@ -248,20 +273,26 @@ with input_side:
 
     with st.container(key="short-fields"):
         left, right = st.columns(2)
-        lower_left, lower_right = st.columns(2)
+        lower_left, lower_middle, lower_right = st.columns([4, 3, 3])
     # 이름을 공공 API와 똑같이 맞춰서 check_notice()에 그대로 넣기
-    color = left.text_input("털색", placeholder="예: 흰색", key="colorCd")
-    color_note = left.container()
+    place = left.text_input("발견 장소", key="happenPlace")
+    # 달력에서 고르게 해서 없는 날짜와 미래 날짜를 막기
+    date = right.date_input("발견 날짜", value=None, max_value=datetime.now(KST).date(), format="YYYY-MM-DD", key="happenDt")
+    color = lower_left.text_input("털색", placeholder="예: 흰색", key="colorCd")
+    color_note = lower_left.container()
     notice = {
         "upKindNm": kind,
         "colorCd": color,
-        "happenPlace": right.text_input("발견 장소", key="happenPlace"),
-        "weight": lower_left.text_input("몸무게", placeholder="예: 3.5kg", key="weight"),
-        "age": lower_right.text_input("나이", placeholder="예: 2024년생", key="age"),
+        "happenPlace": place,
+        "happenDt": str(date) if date else "",
+        "weight": lower_middle.text_input("몸무게", placeholder="예: 3.5kg", key="weight"),
+        "age": lower_right.text_input("나이 (추정)", placeholder="예: 2024년생", key="age"),
         "specialMark": st.text_area("특징", placeholder="예: 빨간 목줄, 사람을 좋아함", key="specialMark"),
     }
     ai_note(color_note, "colorCd")
     ai_note(st, "specialMark")
+    st.caption("사진에 보이지 않는 특징 하나는 공고에 쓰지 말고 따로 적어 두세요. "
+               "주인이라고 연락한 사람에게 물어보면 주인인지 확인하는 데 도움이 돼요.")
 
     # 이미 적힌 내용이 접힌 채로 점검에 들어가지 않게, 값이 있으면 펼쳐 두기
     with st.expander("**더 쓰면 좋아요** 사회성, 건강 상태, 검사, 예방접종", expanded=any(st.session_state.get(f) for f in OPTIONAL)):
@@ -304,6 +335,9 @@ with result_side:
         result = st.session_state["result"]
         if result["problems"]:
             st.markdown(f"**{len(result['problems'])}가지를 고치면 더 찾기 쉬운 공고가 돼요.**")
+        elif result.get("dismissed") and not result["unchecked"]:
+            # 직원이 문제를 모두 뺐으면 "부족한 점 1개"처럼 전에 센 말이 남지 않게 하기
+            st.markdown("**고칠 점을 모두 확인했어요. 아래 '직접 확인해 주세요'도 봐 주세요.**")
         else:
             st.markdown(f"**{result['message']}**")
         saved = st.session_state["facts"]
@@ -349,6 +383,14 @@ with result_side:
             checks += OTHER_CHECKS
         if any(name.startswith("글:") for name in result["unchecked"]):
             checks += TEXT_CHECKS
+        # 검은 털을 어두운 사진으로 보는 것처럼 점검이 틀리면 직원이 결과를 고치기
+        photo_labels = [label for label, _ in PROBLEMS.values()]
+        for problem in result["problems"]:
+            if problem["label"] in photo_labels:
+                check_side.button(f"괜찮아요: {problem['label']}", key=f"no-{problem['label']}",
+                                  on_click=not_a_problem, args=(problem["label"],))
+        if result.get("dismissed"):
+            check_side.caption(f"내가 뺀 항목: {', '.join(result['dismissed'])}. 다시 점검하면 또 나와요.")
         check_side.write("**직접 확인해 주세요**")
         for label, advice in checks:
             if not check_side.checkbox(label, key=f"{st.session_state['round']}-{label}"):

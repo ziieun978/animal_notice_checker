@@ -13,7 +13,7 @@ from check.intro import PHONE
 DEMO = Path("data/demo")
 COUNTS = {"개": 6, "고양이": 4}
 # 화면에 넣을 항목만 저장하기. 담당자 이름과 연락처 항목은 넣지 않기
-FIELDS = ["upKindNm", "colorCd", "happenPlace", "weight", "age", "specialMark",
+FIELDS = ["upKindNm", "colorCd", "happenPlace", "happenDt", "weight", "age", "specialMark",
           "sfeSoci", "sfeHealth", "healthChk", "vaccinationChk"]
 
 

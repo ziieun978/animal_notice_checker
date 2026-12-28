@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from pathlib import Path
 
 import cv2
@@ -12,6 +13,7 @@ from check import intro
 from check import photo_read
 from check.text_check import ITEMS
 from find import preload
+from find.notices import KST
 from screens.look import mark_parts
 
 GOOD = cv2.imencode(".jpg", np.zeros((50, 50, 3), np.uint8))[1].tobytes()
@@ -389,3 +391,93 @@ def test_headline_counts_problems_even_with_unchecked(page, monkeypatch):
 def test_kind_problem_jumps_to_name_field():
     code = Path(__file__).parent.parent.joinpath("screens", "app.py").read_text(encoding="utf-8")
     assert '"동물 종류 정보 없음": "otherKind"' in code
+
+
+def test_staff_can_dismiss_wrong_photo_problem(page, monkeypatch):
+    problems = [{"label": "털색 정보 없음", "advice": "털색은 어떤가요?"}, {"label": "어두움", "advice": "밝은 곳에서 찍어 주세요"}]
+    monkeypatch.setattr(check_notice, "check_notice",
+                        lambda image, notice: RESULT | {"first": problems, "problems": problems})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    assert not any(b.label == "괜찮아요: 털색 정보 없음" for b in page.button)  # 글은 칸을 채워서 고치기
+    click(page, "괜찮아요: 어두움")
+    assert not page.exception
+    assert any("1가지를 고치면" in m.value for m in page.markdown)
+    assert any("내가 뺀 항목: 어두움" in c.value for c in page.caption)
+    click(page, "점검하기")
+    assert any("2가지를 고치면" in m.value for m in page.markdown)
+
+
+def test_dismissing_last_problem_changes_headline(page, monkeypatch):
+    problems = [{"label": "흐림", "advice": "다시 찍어 주세요"}]
+    monkeypatch.setattr(check_notice, "check_notice",
+                        lambda image, notice: RESULT | {"first": problems, "problems": problems})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    click(page, "괜찮아요: 흐림")
+    assert any("고칠 점을 모두 확인했어요" in m.value for m in page.markdown)
+
+
+def test_dismissing_keeps_unchecked_headline(page, monkeypatch):
+    problems = [{"label": "흐림", "advice": "다시 찍어 주세요"}]
+    monkeypatch.setattr(check_notice, "check_notice", lambda image, notice: RESULT | {
+        "message": "확인하지 못한 항목 1개", "first": problems, "problems": problems,
+        "unchecked": ["글: 특징 글을 확인하지 못함"]})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    click(page, "괜찮아요: 흐림")
+    assert any("확인하지 못한 항목 1개" in m.value for m in page.markdown)
+    assert not any("고칠 점을 모두 확인했어요" in m.value for m in page.markdown)
+
+
+def test_buttons_pressed_while_checking_again_do_not_break(page, monkeypatch):
+    problems = [{"label": "흐림", "advice": "다시 찍어 주세요"}]
+    monkeypatch.setattr(check_notice, "check_notice",
+                        lambda image, notice: RESULT | {"first": problems, "problems": problems})
+    monkeypatch.setattr(intro, "write_intro", lambda notice: {"status": "ok", "text": "개예요."})
+    monkeypatch.setattr(intro, "check_facts", lambda notice, text: {"status": "ok", "unsupported": []})
+    upload(monkeypatch, "1")
+    page.run()
+    page.radio(key="upKindNm").set_value("개").run()
+    click(page, "점검하기")
+    click(page, "소개글 초안 만들기")
+    no = next(b for b in page.button if b.label == "괜찮아요: 흐림")
+    edit = next(b for b in page.button if b.label == "고치기")
+    # 다시 점검하면 결과와 소개글이 먼저 지워지는데, 그때도 전 버튼은 화면에 남아 있음
+    del page.session_state["result"], page.session_state["intro"]
+    no.click()
+    edit.click().run()
+    assert not page.exception
+
+
+@pytest.mark.parametrize("age,sent", [
+    ("2024년생", "2024년생 추정"), ("2026(60일미만)(년생)", "2026년생(60일 미만) 추정"),
+    ("3살 추정", "3살 추정"), ("", ""), ("미상", "미상")])
+def test_age_is_written_as_guess_in_intro(page, monkeypatch, age, sent):
+    used = []
+    monkeypatch.setattr(intro, "write_intro", lambda notice: used.append(notice["age"]) or {"status": "ok", "text": "개예요."})
+    monkeypatch.setattr(intro, "check_facts", lambda notice, text: used.append(notice["age"]) or {"status": "ok", "unsupported": []})
+    upload(monkeypatch, "1")
+    page.run()
+    page.text_input(key="age").set_value(age).run()
+    click(page, "점검하기")
+    assert page.received[-1]["age"] == age  # 점검은 직원이 쓴 그대로 하기
+    click(page, "소개글 초안 만들기")
+    assert not page.exception
+    assert used == [sent, sent]
+
+
+def test_date_is_sent_and_owner_tip_is_shown(page, monkeypatch):
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    assert page.received[-1]["happenDt"] == ""
+    page.date_input(key="happenDt").set_value(date(2026, 12, 20)).run()
+    click(page, "점검하기")
+    assert not page.exception
+    assert page.received[-1]["happenDt"] == "2026-12-20"
+    assert page.date_input(key="happenDt").max == datetime.now(KST).date()  # 미래 날짜는 고를 수 없음
+    assert any("특징 하나는 공고에 쓰지 말고" in c.value for c in page.caption)
