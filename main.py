@@ -6,8 +6,8 @@ import streamlit as st
 from find.preload import start_preload
 from screens.look import STYLE
 
-st.set_page_config(page_title="유기동물 공고 점검 도우미", page_icon="🐾", layout="wide")
-st.logo(Path(__file__).parent / "assets" / "logo.svg")  # Do Hyeon 글꼴로 쓴 앱 이름
+st.set_page_config(page_title="포근 - 유기동물 공고 점검 도우미", page_icon="🐾", layout="wide")
+st.logo(Path(__file__).parent / "assets" / "logo.svg", size="large")  # 담요를 덮은 동물과 앱 이름
 st.html(STYLE)
 start_preload()
 st.navigation([

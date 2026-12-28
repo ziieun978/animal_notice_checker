@@ -1,4 +1,3 @@
-"""공고를 올리기 전에 사진과 글을 점검하는 화면. main.py가 불러옴. 실행: streamlit run main.py"""
 import json
 from pathlib import Path
 
@@ -173,6 +172,7 @@ def fill_demo():
 
 has_demo = (DEMO / "notices.json").exists()  # 시연용 공고는 내 PC에만 있음
 title_side, example_side = st.columns([3, 1], vertical_alignment="bottom")
+title_side.caption("유기동물 공고 점검 도우미, 포근. 우리 근처의 작은 발을 포근하게 살펴요.")
 title_side.title("공고 점검")
 title_side.write("공고를 올리기 전에 사진과 글에서 부족한 점을 찾아 드려요.")
 if not has_demo:
