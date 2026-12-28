@@ -9,6 +9,7 @@ from check.intro import check_facts, write_intro
 from check.photo_check import draw_boxes, load_image
 from check.photo_read import UNKNOWN, read_kind, read_photo
 from screens.look import copy_button, jump_button, mark_parts, show_steps
+from screens.plain import plain
 
 # 코드가 판단하지 못해 직원이 눈으로 확인하는 항목: (체크할 말, 체크하지 않았을 때 안내)
 PHOTO_CHECKS = [
@@ -29,7 +30,7 @@ TEXT_CHECKS = [
 ]
 
 # "칸으로 가기"를 눌렀을 때 옮겨 갈 칸. 성격과 건강은 접혀 있지 않은 특징 칸에 써도 됨. 여기에 없으면 사진 문제
-PLACES = {"동물 종류 정보 없음": "upKindNm", "털색 정보 없음": "colorCd", "발견 장소 정보 없음": "happenPlace",
+PLACES = {"동물 종류 정보 없음": "otherKind", "털색 정보 없음": "colorCd", "발견 장소 정보 없음": "happenPlace",
           "몸무게 정보 없음": "weight", "나이 정보 없음": "age", "겉모습 특징 정보 없음": "specialMark",
           "성격 정보 없음": "specialMark", "건강 정보 없음": "specialMark"}
 
@@ -150,6 +151,15 @@ def check_intro(text):
     # 검사가 끝난 뒤에 함께 저장해야, 검사하지 않은 글이 검사한 글처럼 보이지 않음
     checked = check_facts(st.session_state["facts"], text)
     st.session_state["intro"], st.session_state["checked"] = text, checked
+
+
+def make_intro(notice):
+    """소개글 초안을 받아 사실 검사까지 하기"""
+    # 만드는 도중에 멈추면 초안 버튼부터 다시 나오게 전 소개글을 먼저 지우기
+    st.session_state.pop("intro", None)
+    draft = write_intro(notice)
+    st.session_state["intro_status"] = draft["status"]
+    check_intro(draft["text"])
 
 
 def step():
@@ -287,7 +297,7 @@ with result_side:
         st.info("사진과 글을 넣고 점검하기를 누르면 결과가 여기에 나와요.")
     if "result" in st.session_state:
         result = st.session_state["result"]
-        if result["problems"] and not result["unchecked"]:
+        if result["problems"]:
             st.markdown(f"**{len(result['problems'])}가지를 고치면 더 찾기 쉬운 공고가 돼요.**")
         else:
             st.markdown(f"**{result['message']}**")
@@ -344,23 +354,34 @@ with result_side:
             place = st.empty()
             if place.button("소개글 초안 만들기", type="primary", width="stretch", disabled=notice != saved):
                 with place, st.spinner("소개글을 쓰고 있어요"):
-                    draft = write_intro(saved)
-                    st.session_state["intro_status"] = draft["status"]
-                    check_intro(draft["text"])
+                    make_intro(saved)
                 place.empty()
 
-        if st.session_state.get("editing"):
+        # 다른 화면에 다녀오면 고치던 글이 지워지므로, 그때는 저장해 둔 소개글을 보여 주기
+        if st.session_state.get("editing") and "new_intro" in st.session_state:
+            parts = st.session_state["checked"]["unsupported"]
+            if parts:
+                st.write("**입력하지 않은 내용이에요. 사실이 아니면 지워 주세요.**")
+                for part in parts:
+                    st.markdown(f":yellow-background[{plain(part)}]")
             text = st.text_area("소개글 고치기", key="new_intro", height=200)
             left, right = st.columns([2, 1])
             if left.button("저장하고 사실 검사하기", type="primary", width="stretch"):
-                with st.spinner("입력한 사실과 비교하고 있어요"):
-                    check_intro(text)
-                stop_editing()
-                st.rerun()
+                if not text.strip():
+                    st.error("소개글이 비어 있어요. 글을 쓰거나 취소를 눌러 주세요.")
+                else:
+                    with st.spinner("입력한 사실과 비교하고 있어요"):
+                        check_intro(text)
+                    stop_editing()
+                    st.rerun()
             right.button("취소", on_click=stop_editing, width="stretch")
         elif "intro" in st.session_state:
             if st.session_state["intro_status"] == "fallback":
                 st.info("AI가 쓴 글이 아니라 입력한 내용으로 만든 기본 문구예요.")
+                if st.button("AI로 다시 만들기", disabled=notice != saved):
+                    with st.spinner("소개글을 쓰고 있어요"):
+                        make_intro(saved)
+                    st.rerun()
             intro_place, message_place = st.empty(), st.container()
             copy_side, edit_side, check_again_side = st.columns([3, 2, 3])
             edit_side.button("고치기", on_click=edit_intro, width="stretch")

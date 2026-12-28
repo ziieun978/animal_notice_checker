@@ -328,3 +328,64 @@ def test_places_match_labels():
     code = Path(__file__).parent.parent.joinpath("screens", "app.py").read_text(encoding="utf-8")
     for item in ITEMS:
         assert f'"{item["label"]}": ' in code
+
+
+def draft_intro(page, monkeypatch, *drafts):
+    """점검하고 소개글까지 받기. 만들 때마다 drafts에서 하나씩 나옴"""
+    drafts = list(drafts)
+    monkeypatch.setattr(intro, "write_intro", lambda notice: drafts.pop(0))
+    monkeypatch.setattr(intro, "check_facts", lambda notice, text: {
+        "status": "ok", "unsupported": ["산책을 좋아해요."] if "산책" in text else []})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    click(page, "소개글 초안 만들기")
+
+
+def test_empty_intro_is_not_saved(page, monkeypatch):
+    draft_intro(page, monkeypatch, {"status": "ok", "text": "갈색 개예요."})
+    click(page, "고치기")
+    page.text_area(key="new_intro").set_value("  ")
+    click(page, "저장하고 사실 검사하기")
+    assert not page.exception and any("비어 있어요" in e.value for e in page.error)
+    click(page, "취소")
+    assert "갈색 개예요." in intro_html(page)
+
+
+def test_intro_stays_after_visiting_other_page(page, monkeypatch):
+    monkeypatch.setattr(preload, "load_notices", lambda: [])
+    draft_intro(page, monkeypatch, {"status": "ok", "text": "갈색 개예요."})
+    click(page, "고치기")
+    page.switch_page("screens/find_page.py").run()
+    page.switch_page("screens/app.py").run()
+    assert not page.exception and "갈색 개예요." in intro_html(page)
+
+
+def test_fallback_intro_can_be_made_again(page, monkeypatch):
+    draft_intro(page, monkeypatch, {"status": "fallback", "text": "기본 문구"}, {"status": "ok", "text": "갈색 개예요."})
+    assert "기본 문구" in intro_html(page)
+    click(page, "AI로 다시 만들기")
+    assert not page.exception and "갈색 개예요." in intro_html(page)
+    assert not any(b.label == "AI로 다시 만들기" for b in page.button)
+
+
+def test_unsupported_parts_are_shown_while_editing(page, monkeypatch):
+    draft_intro(page, monkeypatch, {"status": "ok", "text": "갈색 개예요. 산책을 좋아해요."})
+    click(page, "고치기")
+    assert any("산책을 좋아해요" in m.value and "yellow-background" in m.value for m in page.markdown)
+
+
+def test_headline_counts_problems_even_with_unchecked(page, monkeypatch):
+    problem = {"label": "털색 정보 없음", "advice": "털색은 어떤가요?"}
+    monkeypatch.setattr(check_notice, "check_notice", lambda image, notice: {
+        "message": "확인하지 못한 항목 1개", "first": [problem], "problems": [problem], "unchecked": ["사진: 확인 못 함"], "boxes": []})
+    upload(monkeypatch, "1")
+    page.run()
+    click(page, "점검하기")
+    assert any("1가지를 고치면" in m.value for m in page.markdown)
+    assert any("사진: 확인 못 함" in i.value for i in page.info)
+
+
+def test_kind_problem_jumps_to_name_field():
+    code = Path(__file__).parent.parent.joinpath("screens", "app.py").read_text(encoding="utf-8")
+    assert '"동물 종류 정보 없음": "otherKind"' in code
