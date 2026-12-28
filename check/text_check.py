@@ -21,6 +21,8 @@ ITEMS = [
      "question": "목줄, 흉터, 무늬처럼 알아볼 수 있는 겉모습 특징이 있나요?"},
     {"code": "place", "label": "발견 장소 정보 없음", "group": "owner",
      "question": "어디에서 발견했나요?"},
+    {"code": "date", "label": "발견 날짜 정보 없음", "group": "owner",
+     "question": "언제 발견했나요?"},
     {"code": "personality", "label": "성격 정보 없음", "group": "family",
      "question": "사람을 대하는 태도나 성격이 어떤가요?"},
     {"code": "health", "label": "건강 정보 없음", "group": "family",
@@ -104,6 +106,8 @@ def check_text(notice):
         missing.add("color")
     if is_blank(notice.get("happenPlace")):
         missing.add("place")
+    if is_blank(notice.get("happenDt")):
+        missing.add("date")
     if is_blank_number(notice.get("weight")):
         missing.add("weight")
     if is_blank_number(notice.get("age")):

@@ -101,11 +101,11 @@ def test_blank_texts_do_not_call_groq_and_order_is_fixed(fake):
     assert fake.requests == []
     assert result["status"] == "ok"
     assert [(i["code"], i["group"]) for i in result["missing"]] == [
-        ("color", "owner"), ("feature", "owner"), ("place", "owner"),
+        ("color", "owner"), ("feature", "owner"), ("place", "owner"), ("date", "owner"),
         ("personality", "family"), ("health", "family"), ("weight", "family"), ("age", "family")]
     assert all(set(i) == {"code", "label", "group", "question"} for i in result["missing"])
-    assert result["missing"][3]["label"] == "성격 정보 없음"
-    assert result["missing"][4]["question"] == "진료 기록을 확인해 주세요"
+    assert result["missing"][4]["label"] == "성격 정보 없음"
+    assert result["missing"][5]["question"] == "진료 기록을 확인해 주세요"
 
 
 def test_groq_error_keeps_only_code_items(fake, caplog):
