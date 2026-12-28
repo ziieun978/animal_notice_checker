@@ -171,3 +171,20 @@ def test_picked_pin_filters_list_and_can_be_cleared(page, monkeypatch):
     assert not page.exception and "공고 5건" in page.subheader[-1].value
     next(b for b in page.button if b.label == "전국 지도 보기").click().run()
     assert not page.exception and page.selectbox[0].value == "전국"
+
+
+def test_page_number_changes_cards(page, monkeypatch):
+    row = preload.fetch_notices()[0]
+    many = [row | {"noticeNo": f"부산-{n:02}", "kindNm": "기타"} for n in range(30)]
+    monkeypatch.setattr(preload, "fetch_notices", lambda: many)
+    monkeypatch.setattr(DeltaGenerator, "file_uploader", lambda self, *args, **kwargs: None)
+    page.run()
+
+    def shown():
+        return [c.value[-2:] for c in page.caption if "공고 번호" in c.value]
+    assert not page.exception and shown() == [f"{n:02}" for n in range(12)]
+    assert any("품종 기타, 암컷" in m.value for m in page.markdown)  # 동물 종류의 "기타"와 헷갈리지 않게 적음
+
+    page.session_state["page-개-전국-전국"] = 3
+    page.run()
+    assert not page.exception and shown() == [f"{n:02}" for n in range(24, 30)]
