@@ -33,10 +33,14 @@ STYLE = """<style>
 /* 사진을 올리기 전 버튼의 영어를 우리말로 바꾸기 */
 [data-testid='stFileUploaderDropzone']:has([data-testid='stFileUploaderDropzoneInstructions']) button, [data-testid='stFileUploaderDropzone']:has([data-testid='stFileUploaderDropzoneInstructions']) button p {font-size: 0;}
 [data-testid='stFileUploaderDropzone']:has([data-testid='stFileUploaderDropzoneInstructions']) button::after {content: '사진 올리기'; font-size: 16px;}
+[data-testid='stFileUploaderDropzoneInstructions'] {display: none;}
 
 /* 먼저 고칠 것 사이에 줄 긋기 */
 [class*='st-key-fix-'] {border-top: 1px solid #C9D8D2; padding-top: 16px;}
 [class*='st-key-fix-'] h4 {padding: 0 0 6px;}
+
+/* 위쪽 메뉴에 가려지지 않게, 버튼으로 옮겨 온 제목 위를 비우기 */
+.st-key-result-top, .st-key-list-top {scroll-margin-top: 5rem;}
 
 /* 소개글 */
 .intro {padding: 18px 20px; border: 1px solid #86A097; border-radius: 8px; font-size: 17px; line-height: 1.75; white-space: pre-line;}
@@ -46,8 +50,8 @@ STYLE = """<style>
   .steps {gap: 4px; padding: 14px 12px;}
   .steps li {flex-direction: column; gap: 4px; font-size: 14px; text-align: center;}
   /* 휴대폰에서도 짧은 칸은 한 줄에 2개씩 놓기 */
-  .st-key-photo-box [data-testid='stHorizontalBlock'], .st-key-short-fields [data-testid='stHorizontalBlock'] {flex-wrap: nowrap;}
-  .st-key-photo-box [data-testid='stColumn'], .st-key-short-fields [data-testid='stColumn'] {min-width: 0;}
+  .st-key-photo-box [data-testid='stHorizontalBlock'], .st-key-short-fields [data-testid='stHorizontalBlock'], .st-key-boxed-row [data-testid='stHorizontalBlock'] {flex-wrap: nowrap;}
+  .st-key-photo-box [data-testid='stColumn'], .st-key-short-fields [data-testid='stColumn'], .st-key-boxed-row [data-testid='stColumn'] {min-width: 0;}
 }
 </style>"""
 
@@ -65,7 +69,7 @@ export default function ({ data, parentElement }) {
   button.onclick = () => {
     const place = document.querySelector(`.st-key-${data.place}`);
     if (!place) return;
-    place.scrollIntoView({ block: "center" });
+    place.scrollIntoView({ block: data.block });
     place.querySelector("textarea, input:not([type=file])")?.focus({ preventScroll: true });
   };
 }
@@ -91,12 +95,12 @@ def show_steps(place, now):
     place.html(f"<ol class='steps'>{items}</ol>")
 
 
-def jump_button(label, place, key):
-    """누르면 고칠 칸으로 화면을 옮기기. place는 그 칸의 key"""
+def jump_button(label, place, key, block="center"):
+    """누르면 그 자리로 화면을 옮기기. place는 그 자리의 key, block은 화면의 가운데(center)나 맨 위(start)"""
     button = st.components.v2.component(
         "jump_button", html="<button type='button' class='page-button'></button>", css=BUTTON_CSS, js=JUMP_JS,
         isolate_styles=False)
-    button(key=key, data={"label": label, "place": place})
+    button(key=key, data={"label": label, "place": place, "block": block})
 
 
 def copy_button(text):

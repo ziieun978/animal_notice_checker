@@ -24,7 +24,7 @@ CSS = """
   background: #FFFFFF; color: #17352E; white-space: nowrap; font: 600 13px 'IBM Plex Sans KR', sans-serif;
 }
 .region-label:hover, .region-label:focus-visible { background: #FFE45C; }
-@media (max-width: 640px) { .shelter-map { height: 350px; } }
+@media (max-width: 640px) { .shelter-map { height: 520px; } }  /* 더 낮으면 서울과 제주가 잘림 */
 """
 
 JS = """

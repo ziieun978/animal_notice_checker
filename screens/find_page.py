@@ -12,6 +12,7 @@ from find.location import LocationError, find_locations
 from find.notices import NoticeError, region_of, short_age
 from check.photo_check import load_image
 from find.preload import MAX_AGE, data, load_notices, vectors
+from screens.look import jump_button
 from screens.plain import plain
 
 PAGE_SIZE = 12
@@ -43,7 +44,9 @@ def show_cards(rows):
             if row["popfile1"]:
                 # 배포한 https 화면에서도 보이게 사진 주소를 https로 바꾸기
                 st.image(row["popfile1"].replace("http://", "https://", 1), width="stretch")
-            st.markdown(f"#### {plain(row['kindNm'])}, {SEX.get(row['sexCd'], '성별 모름')}")
+            # 동물 종류의 "기타"와 헷갈리지 않게 품종이라고 적기
+            breed = "품종 기타" if row["kindNm"] == "기타" else row["kindNm"]
+            st.markdown(f"#### {plain(breed)}, {SEX.get(row['sexCd'], '성별 모름')}")
             st.text(f"{rescue_day(row['happenDt'])} 구조\n{row['happenPlace']}")
             with st.expander("더 보기"):
                 st.text(f"{row['colorCd']}, {short_age(row['age'])}\n{row['specialMark']}")
@@ -117,8 +120,12 @@ st.html("""<style>
 /* 사진 올리는 칸을 한 줄로 줄이고 버튼만 남기기 */
 .st-key-photo-strip {background: #EAF1EE; border-radius: 8px; padding: 14px 18px;}
 .st-key-photo-strip [data-testid='stFileUploaderDropzone'] {padding: 0; min-height: 0; border: 0; background: none; justify-content: flex-end;}
-.st-key-photo-strip [data-testid='stFileUploaderDropzoneInstructions'] {display: none;}
 .st-key-photo-strip [data-testid='stFileUploaderDropzone']:has([data-testid='stFileUploaderDropzoneInstructions']) button::after {content: '사진 올려서 찾기';}
+/* PC에서는 목록을 내려도 지도가 따라오게 하고, 휴대폰에서만 쓰는 버튼은 숨기기. 지도 아래 버튼이 가려지지 않게 화면 아래에 맞추기 */
+@media (min-width: 641px) {
+  [data-testid='stColumn']:has(.st-key-map-box) {position: sticky; bottom: 1rem; align-self: flex-end;}
+  .st-key-to-list {display: none;}
+}
 @media (max-width: 640px) {
   .st-key-photo-strip [data-testid='stFileUploaderDropzone'] {justify-content: flex-start;}
   /* 휴대폰에서는 카드를 한 줄에 2개씩 */
@@ -204,7 +211,9 @@ if result and kind != "기타" and (photo is None or photo.file_id == result["ph
 
 # PC에서는 지도와 목록이 나란히, 휴대폰에서는 위아래로 나옴
 map_side, list_side = st.columns([2, 3], gap="large")
-with map_side:
+with map_side, st.container(key="map-box"):
+    with st.container(key="to-list"):
+        jump_button("지도 건너뛰고 목록 보기", "list-top", key="jump-list", block="start")
     view, picked = f"{kind}-{region}-{shelter}-{st.session_state.get('map_round', 0)}", None
     if not os.getenv("KAKAO_JS_KEY"):
         print("공고 찾기: KAKAO_JS_KEY를 찾지 못함")  # 원인은 화면 대신 서버 기록에 남기기
@@ -223,15 +232,18 @@ with map_side:
         st.button("전국 지도 보기", on_click=show_country, width="stretch")
 
 with list_side:
-    st.subheader(plain(f"{place} {kind} 공고 {len(rows)}건"))
+    with st.container(key="list-top"):
+        st.subheader(plain(f"{place} {kind} 공고 {len(rows)}건"))
     if not rows:
         st.info(f"이 조건으로 지금 공고 중인 {kind} 공고가 없어요. 가까운 다른 지역도 골라 보고, 보호소에 전화로도 물어봐 주세요.")
     rows = sorted(rows, key=lambda n: n["happenDt"], reverse=True)
     pages = math.ceil(len(rows) / PAGE_SIZE)
     page = 1
-    if pages > 1:
-        page = st.number_input(f"쪽 (전체 {pages}쪽, 최근에 구조된 순서)", 1, pages, key=f"page-{kind}-{region}-{place}")
-    elif rows:
+    if rows:
         st.caption("최근에 구조된 순서")
-    with st.container(key="cards-list"):
+    cards = st.container(key="cards-list")  # 쪽 번호를 카드 아래에 두려고 카드 자리를 먼저 잡기
+    if pages > 1:
+        page = st.pagination(pages, key=f"page-{kind}-{region}-{place}")
+        jump_button("목록 위로", "list-top", key="jump-top", block="start")
+    with cards:
         show_cards(rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE])

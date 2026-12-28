@@ -202,7 +202,7 @@ with input_side:
 
     # st.form을 쓰면 직원이 쓰던 글이 점검하기 전까지 전달되지 않아, AI가 빈칸으로 보고 덮어씀
     with st.container(key="photo-box"):
-        photo = st.file_uploader("대표 사진 1장", type=["jpg", "jpeg", "png"],
+        photo = st.file_uploader("대표 사진 1장 (JPG, PNG)", type=["jpg", "jpeg", "png"],
                                  key=f"photo-{st.session_state.get('photo_round', 0)}")
         if photo is not None:
             if st.session_state.get("read_id") != photo.file_id:
@@ -291,8 +291,13 @@ if submitted:
         # 번호가 바뀌면 체크가 모두 풀려서 이전 동물의 체크가 남지 않음
         st.session_state["round"] = st.session_state.get("round", 0) + 1
 
+if "result" in st.session_state:
+    with input_side:  # PC에서는 결과가 위쪽에 있어서, 점검한 뒤 바로 올라갈 수 있게 하기
+        jump_button("결과 보기", "result-top", key="jump-result", block="start")
+
 with result_side:
-    st.subheader("2. 고칠 점 보기")
+    with st.container(key="result-top"):
+        st.subheader("2. 고칠 점 보기")
     if "result" not in st.session_state:
         st.info("사진과 글을 넣고 점검하기를 누르면 결과가 여기에 나와요.")
     if "result" in st.session_state:
@@ -323,7 +328,8 @@ with result_side:
         for name in result["unchecked"]:
             st.info(name)
 
-        photo_side, check_side = st.columns([2, 3])
+        with st.container(key="boxed-row"):
+            photo_side, check_side = st.columns([2, 3])
         if "boxed" in st.session_state:
             count = len(result["boxes"])
             if saved["upKindNm"] not in (None, "개", "고양이"):
