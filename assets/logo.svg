@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 100" role="img">
+  <title>포근</title>
+  <!-- 얼굴: 왼쪽은 뾰족한 귀, 오른쪽은 접힌 귀 -->
+  <path fill="#FFE45C" d="M20 32L21 11Q22 5 27 8L48 20Z"/>
+  <ellipse cx="50" cy="46" rx="34" ry="30" fill="#FFE45C"/>
+  <path fill="#17352E" d="M60 17Q78 8 90 22Q100 36 92 50Q86 58 80 48Q76 28 60 17Z"/>
+  <circle cx="37" cy="42" r="5.5" fill="#17352E"/>
+  <circle cx="63" cy="42" r="5.5" fill="#17352E"/>
+  <ellipse cx="50" cy="51" rx="6" ry="4" fill="#17352E"/>
+  <!-- 담요와 앞발, 점검 표시 -->
+  <rect x="5" y="60" width="90" height="37" rx="15" fill="#0F6B57"/>
+  <ellipse cx="22" cy="62" rx="9.5" ry="7.5" fill="#FFE45C" stroke="#0F6B57" stroke-width="3"/>
+  <ellipse cx="78" cy="62" rx="9.5" ry="7.5" fill="#FFE45C" stroke="#0F6B57" stroke-width="3"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M35 78L46 88L63 72"/>
+  <!-- 글자 "포근" -->
+  <path fill="none" stroke="#17352E" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"
+    d="M122 20H184M140 20V49M166 20V49M122 49H184M153 65V82M116 82H190M212 20H268V41M206 56H280M216 71V85H272"/>
+</svg>
